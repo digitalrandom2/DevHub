@@ -9,7 +9,7 @@
             <RadioButton x:Name="KhmerChoice" GroupName="Language" Content="ខ្មែរ" Click="Language_Click" />
         </StackPanel>
         <TextBlock Text="{l:T 'Some explanations and all activity records are still in English.'}" FontSize="13" TextWrapping="Wrap"
-                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+                   Opacity="0.8" Margin="0,4,0,0" />
 
         <TextBlock Text="{l:T Colors}" FontWeight="SemiBold" Margin="0,18,0,0" />
         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
@@ -24,6 +24,6 @@
             <TextBlock x:Name="Folder" VerticalAlignment="Center" TextWrapping="Wrap" />
         </DockPanel>
         <TextBlock Text="{l:T 'Projects you already have stay where they are.'}" FontSize="13" TextWrapping="Wrap"
-                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+                   Opacity="0.8" Margin="0,4,0,0" />
     </StackPanel>
 </UserControl>

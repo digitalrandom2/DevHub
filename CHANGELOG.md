@@ -8,6 +8,7 @@ Newest first. The version is set in `Directory.Build.props`.
 - Test results are counted from the files the tests write. Failed tests are shown by name, and saved in the timeline.
 - **Open the app** opens the last build that worked. DevHub says when the code is newer than that build.
 - Both can be stopped, have a time limit of 20 minutes, and can be turned off in Settings.
+- Small explanations are darker. On the owner's screen the grey was hard to read.
 
 ## 0.3.0
 

@@ -32,7 +32,7 @@
                                        VerticalAlignment="Center" Visibility="{Binding CurrentVisibility}" />
                             <StackPanel>
                                 <TextBlock Text="{Binding Version.Name}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding When}" FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="{Binding When}" FontSize="13" Opacity="0.8" />
                             </StackPanel>
                         </DockPanel>
                     </DataTemplate>
@@ -78,7 +78,7 @@
                                         <StackPanel Grid.Column="1">
                                             <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
                                             <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" FontSize="13" Visibility="{Binding ProblemVisibility}"
-                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                       Opacity="0.8" />
                                         </StackPanel>
                                         <TextBlock Grid.Column="2" Text="{Binding Agent}" Margin="10,0,0,0" />
                                         <TextBlock Grid.Column="3" Text="{Binding Time}" TextAlignment="Right" />
@@ -109,7 +109,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <TextBlock Text="{l:T 'An installer to give your app to other people is not available yet.'}" TextWrapping="Wrap" Margin="0,16,0,0"
-                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                               Opacity="0.8" />
                 </StackPanel>
             </ScrollViewer>
         </TabItem>

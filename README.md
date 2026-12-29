@@ -15,8 +15,9 @@ DevHub will let someone who has never written code turn an idea, in English or K
 | Import a folder or ZIP, save a project as one ZIP | Built |
 | Free local AI, plan, locked checks, build and repair | Built |
 | Codex as an optional reviewer, using your ChatGPT plan | Built |
-| Private backup to GitHub, and bringing everything back on a new PC | Built. Still to be tried with a real account |
-| Seeing existing GitHub apps and bringing them in | Built. Still to be tried with a real account |
+| Private backup to GitHub | Works with the owner's account |
+| Bringing everything back on a new PC | Built. Still to be tried on a real second PC |
+| Seeing existing GitHub apps and bringing them in | Works with the owner's account |
 | Testing and building existing GitHub apps made with .NET | Built. Still to be tried with a real app |
 | Changing existing GitHub apps | Next |
 | Claude Code as a second reviewer, automatic backup, installer | Not started |

@@ -32,7 +32,7 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <DockPanel Margin="0,4">
-                            <TextBlock Text="{Binding When}" Width="150" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{Binding When}" Width="150" Opacity="0.8" />
                             <TextBlock Text="{Binding FirstLine}" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </DataTemplate>
