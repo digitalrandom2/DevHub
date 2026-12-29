@@ -12,5 +12,6 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="../DevHub.Core.Tests/ScriptedAi.cs" />
   </ItemGroup>
 </Project>
