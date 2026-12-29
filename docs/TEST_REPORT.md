@@ -4,9 +4,11 @@ Version 0.2.0. Automatic tests run on GitHub's Windows computers for every pull 
 
 | Commit | Where | Result |
 | --- | --- | --- |
-| `568b8ee` | Windows, GitHub Actions | 110 core tests and 3 window tests passed. `compile.bat` made `DevHub.exe`, which opened |
+| `e0e2f94` | Windows, GitHub Actions | 110 core tests and 3 window tests passed. `compile.bat` made `DevHub.exe`, which opened |
 
 The result for the newest commit is on its pull request.
+
+The window tests visit the pages in English with light colors, and in Khmer with dark colors at the smallest window size. On each picture they check that no label is cut off or outside the window, and that every text stands out from its background (contrast of at least 4.5).
 
 ## Prompt 01 acceptance
 
@@ -25,5 +27,6 @@ The result for the newest commit is on its pull request.
 
 - The free AI and Codex answer from a script in these tests. They were tried for real with version 0.1 on the owner's PC, not with 0.2.
 - Khmer wording was not checked by a person who reads Khmer.
+- The pictures were checked by the tests, not looked at by a person.
 - Windows 10, screen readers and high contrast colors were not tried.
 - The upgrade was tested on a small copy of a 0.1 database, not on the owner's own.
