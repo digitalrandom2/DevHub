@@ -91,8 +91,10 @@ public partial class GitHubPage : UserControl
         if (branch is null || state is null)
         {
             BranchFacts.Text = Texts.Get("There is no code in it yet.");
+            BringInButton.IsEnabled = false;
             return;
         }
+        BringInButton.IsEnabled = true;
         var facts = new List<string> { Texts.Get("Last change: {0}, {1}.", branch.LastChange, branch.ChangedAt.LocalDateTime.ToString("g", Texts.Culture)) };
         if (branch.Name == app.DefaultBranch) facts.Add(Texts.Get("This is the main branch."));
         else facts.Add(Texts.Get("Compared with the main branch ({0}): {1} newer changes, and {2} changes missing.", app.DefaultBranch, state.Ahead, state.Behind));
@@ -106,6 +108,14 @@ public partial class GitHubPage : UserControl
                 _ => "► Working",
             }), run.At.LocalDateTime.ToString("g", Texts.Culture)));
         BranchFacts.Text = string.Join("\n", facts);
+    }
+
+    private void BringIn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_open is not { } app || Branches.SelectedItem is not GitHubBranch branch) return;
+        Step.Text = Texts.Get("Copying the code. A big app can take a few minutes.");
+        _shell.Run(async cancel => _shell.Services.Library.BringIn(app, branch.Name, await _shell.Services.GitHub.PlaceAsync(app.FullName, cancel), cancel),
+            project => _shell.ShowProjects(project.Id), finished: () => Step.Text = Texts.Get("Choose an app to see more."));
     }
 
     private void Open_Click(object sender, RoutedEventArgs e)

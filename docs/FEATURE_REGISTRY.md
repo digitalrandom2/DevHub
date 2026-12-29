@@ -23,7 +23,8 @@ The status says what was really tested. **Tested** means an automatic test on Wi
 | Help file | 0.2 | Tested |
 | Build or change imported projects of other kinds | | Not available. DevHub says so |
 | See existing GitHub apps, without changing them | 0.3 | Tested with prepared answers in place of GitHub. **Owner check open** |
-| Bring in, build or change existing GitHub apps | | Not available |
+| Bring in an existing GitHub app and get its newest code | 0.3 | Tested with a made-up repository. **Owner check open** |
+| Build, change or send existing GitHub apps | | Not available. DevHub says so |
 | Claude Code as a reviewer | | Not available. DevHub says so |
 | Installer for DevHub or for finished apps | | Not available. DevHub says so |
 | Automatic backup | | Not available |

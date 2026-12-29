@@ -18,7 +18,7 @@ A Windows app for one owner with no coding experience and a small budget. It tur
 
 ## Where things stand
 
-Version 0.2.0 completes Prompt 01, Foundation. Version 0.3.0 adds a page that looks at GitHub apps, on a branch on top of it.
+Version 0.2.0 completes Prompt 01, Foundation. Version 0.3.0 looks at GitHub apps and brings them in. It is in branches on top of the Foundation.
 
 Open points:
 
@@ -31,7 +31,7 @@ Open points:
 Connect the owner's existing GitHub apps as real projects, one app first:
 
 1. Done in 0.3.0: look only. The owner chooses the branch, because the newest code may not be on main.
-2. Keep each repository's own Git history and remote. The folder import does not: it leaves `.git` out.
+2. Done in 0.3.0: bring an app in with its own Git history (`GitHubCode`). DevHub only fetches. It has no code that pushes to these repositories.
 3. Give each kind of app its own build and test commands in `CommandService`. They don't follow DevHub's `App`, `Logic` and `Checks` template.
 4. Change code only on a separate branch and pull request. Don't let the small local AI change large apps.
 

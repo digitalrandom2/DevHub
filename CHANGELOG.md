@@ -5,6 +5,7 @@ Newest first. The version is set in `Directory.Build.props`.
 ## 0.3.0 (in development)
 
 - **GitHub apps** page: lists the owner's repositories and shows branches, the last change, the last automatic test and the last release. It only looks, and remembers the branch the owner works on.
+- **Bring a GitHub app into DevHub** with its own code and history, and get newer code later. DevHub sends nothing to GitHub, and never replaces changes that are only on the PC. The code is not part of the backup, because GitHub already has it.
 
 ## 0.2.0 (in review)
 

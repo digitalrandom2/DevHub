@@ -31,6 +31,9 @@ public interface IGitHubProjects
     Task<IReadOnlyList<GitHubProject>> ListAsync(CancellationToken cancel);
     Task<GitHubDetails> DetailsAsync(GitHubProject project, CancellationToken cancel);
     Task<GitHubBranchState> BranchAsync(GitHubProject project, string branch, CancellationToken cancel);
+
+    /// <summary>Where the code of an app can be copied from.</summary>
+    Task<BackupPlace> PlaceAsync(string fullName, CancellationToken cancel);
 }
 
 public sealed partial class GitHubAccount : IGitHubProjects
@@ -89,6 +92,9 @@ public sealed partial class GitHubAccount : IGitHubProjects
             compared?.GetProperty("ahead_by").GetInt32() ?? 0, compared?.GetProperty("behind_by").GetInt32() ?? 0,
             run is { } last ? new GitHubRun(Text(last, "name") ?? "", Text(last, "conclusion") ?? Text(last, "status") ?? "", Date(last, "created_at") ?? default) : null);
     }, cancel);
+
+    public Task<BackupPlace> PlaceAsync(string fullName, CancellationToken cancel) => SignedInAsync(async token =>
+        new BackupPlace($"https://github.com/{fullName}.git", fullName, await LoginAsync(token, cancel), token), cancel);
 
     /// <param name="path">Ends with "?" or a query.</param>
     private async IAsyncEnumerable<JsonElement> PagesAsync(string path, string token, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancel)

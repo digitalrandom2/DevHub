@@ -5,7 +5,9 @@ namespace DevHub.Core;
 /// <param name="ArchivedAt">When the owner put it in the archive, or null for a project in use.</param>
 /// <param name="Imported">True when its files came from outside this DevHub, so its code may not be trusted.</param>
 /// <param name="Real">True for an app the owner depends on. DevHub asks before each step that changes it. Others are for testing.</param>
-public sealed record Project(string Id, string Name, string Folder, DateTimeOffset CreatedAt, DateTimeOffset OpenedAt, DateTimeOffset? ArchivedAt = null, bool Imported = false, bool Real = false);
+/// <param name="GitHub">Set when the project is one of the owner's GitHub apps. Its code is in the "repo" folder.</param>
+public sealed record Project(string Id, string Name, string Folder, DateTimeOffset CreatedAt, DateTimeOffset OpenedAt, DateTimeOffset? ArchivedAt = null, bool Imported = false, bool Real = false,
+    GitHubLink? GitHub = null);
 
 /// <summary>
 /// The list of projects. The list lives in a small database, and each project folder also carries
@@ -19,7 +21,8 @@ public sealed partial class ProjectLibrary
     private string _projectsFolder;
     private readonly Database _database;
 
-    private sealed record Details(string Id, string Name, DateTimeOffset CreatedAt, DateTimeOffset? ArchivedAt = null, bool Imported = false, bool Real = false);
+    private sealed record Details(string Id, string Name, DateTimeOffset CreatedAt, DateTimeOffset? ArchivedAt = null, bool Imported = false, bool Real = false,
+        GitHubLink? GitHub = null);
 
     /// <summary>What DevHub remembers about each project.</summary>
     public ProjectMemory Memory { get; }
@@ -49,7 +52,7 @@ public sealed partial class ProjectLibrary
                 r.GetString(0), r.GetString(1), r.GetString(2),
                 DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(3)),
                 DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(4)),
-                details?.ArchivedAt, details?.Imported ?? false, details?.Real ?? false);
+                details?.ArchivedAt, details?.Imported ?? false, details?.Real ?? false, details?.GitHub);
         });
 
     /// <summary>Uses another folder for new projects. Projects that already exist stay where they are.</summary>
@@ -82,6 +85,31 @@ public sealed partial class ProjectLibrary
         return project;
     }
 
+    /// <summary>Adds one of the owner's GitHub apps, with a copy of its code and history. Nothing on GitHub changes.</summary>
+    public Project BringIn(GitHubProject app, string branch, BackupPlace place, CancellationToken cancel)
+    {
+        if (All().FirstOrDefault(p => p.GitHub?.FullName == app.FullName) is { } known)
+            throw new DevHubException($"This app is already in DevHub as \"{known.Name}\".", "Open it from the list on the left, or from the archive.");
+        var details = new Details(ProjectMemory.NewId(), CleanName(Shorten(app.Name, 60)), DateTimeOffset.UtcNow, Real: true, GitHub: new GitHubLink(app.FullName, branch));
+        var project = AddFolder(details, unfinished =>
+        {
+            ProjectHistory.Initialise(unfinished);
+            GitHubCode.Get(Path.Combine(unfinished, GitHubCode.FolderName), branch, place, cancel);
+        });
+        Memory.Log(EventLevel.Info, "GitHub", $"Brought in {app.FullName}, branch {branch}", project.Id);
+        return project;
+    }
+
+    /// <summary>Gets newer code of a GitHub app, or all of it when it is not on this PC. Returns how many changes arrived.</summary>
+    public int GetNewest(Project project, BackupPlace place, CancellationToken cancel)
+    {
+        NeedFolder(project);
+        var link = project.GitHub ?? throw new ArgumentException("This project is not a GitHub app.", nameof(project));
+        var count = GitHubCode.Get(GitHubCode.FolderOf(project), link.Branch, place, cancel);
+        Memory.Log(EventLevel.Info, "GitHub", $"Got {count} new changes from {link.FullName}, branch {link.Branch}", project.Id);
+        return count;
+    }
+
     /// <summary>Fills a new project folder and adds it to the list. The folder appears complete or not at all.</summary>
     private Project AddFolder(Details details, Action<string> fill)
     {
@@ -109,7 +137,7 @@ public sealed partial class ProjectLibrary
                 inner: e);
         }
 
-        var project = new Project(details.Id, details.Name, folder, details.CreatedAt, details.CreatedAt, Imported: details.Imported, Real: details.Real);
+        var project = new Project(details.Id, details.Name, folder, details.CreatedAt, details.CreatedAt, Imported: details.Imported, Real: details.Real, GitHub: details.GitHub);
         Save(project);
         return project;
     }
@@ -145,7 +173,7 @@ public sealed partial class ProjectLibrary
         try
         {
             SafeFiles.WriteAllTextAtomic(Path.Combine(project.Folder, DetailsFile),
-                JsonSerializer.Serialize(new Details(project.Id, project.Name, project.CreatedAt, project.ArchivedAt, project.Imported, project.Real)));
+                JsonSerializer.Serialize(new Details(project.Id, project.Name, project.CreatedAt, project.ArchivedAt, project.Imported, project.Real, project.GitHub)));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -189,7 +217,7 @@ public sealed partial class ProjectLibrary
             SafeFiles.WriteAllTextAtomic(Path.Combine(unfinished, DetailsFile), JsonSerializer.Serialize(details));
             var folder = FreeFolder(details.Name);
             Directory.Move(unfinished, folder);
-            var project = new Project(details.Id, details.Name, folder, details.CreatedAt, details.CreatedAt, details.ArchivedAt, details.Imported, details.Real);
+            var project = new Project(details.Id, details.Name, folder, details.CreatedAt, details.CreatedAt, details.ArchivedAt, details.Imported, details.Real, details.GitHub);
             Save(project);
             Memory.LoadFrom(project.Id, folder);
             return project;

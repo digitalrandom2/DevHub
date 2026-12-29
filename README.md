@@ -16,8 +16,8 @@ DevHub will let someone who has never written code turn an idea, in English or K
 | Free local AI, plan, locked checks, build and repair | Built |
 | Codex as an optional reviewer, using your ChatGPT plan | Built |
 | Private backup to GitHub, and bringing everything back on a new PC | Built. Still to be tried with a real account |
-| Seeing existing GitHub apps, without changing them | Built. Still to be tried with a real account |
-| Bringing in and changing existing GitHub apps | Next |
+| Seeing existing GitHub apps and bringing them in | Built. Still to be tried with a real account |
+| Building and changing existing GitHub apps | Next |
 | Claude Code as a second reviewer, automatic backup, installer | Not started |
 
 More detail: [feature registry](docs/FEATURE_REGISTRY.md), [changelog](CHANGELOG.md), [test report](docs/TEST_REPORT.md).
@@ -74,6 +74,7 @@ Each project folder looks like this:
 | `app` | The working app |
 | `draft` | The copy being changed, if there is one |
 | `trial-data` | A copy of the data, used while trying a change |
+| `repo` | The code of a GitHub app, with its own history. Only in projects that came from GitHub |
 | `data` | What the owner typed into the app. Going back never touches it |
 | `history.git` | Every saved version |
 | `memory.json` | What DevHub remembers about the project, written when it is kept, backed up or exported |

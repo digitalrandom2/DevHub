@@ -20,6 +20,9 @@
                 <Label Content="{l:T '_Version you work on (branch)'}" Target="{Binding ElementName=Branches}" Padding="0,10,0,4" />
                 <ComboBox x:Name="Branches" DisplayMemberPath="Name" HorizontalAlignment="Stretch" SelectionChanged="Branches_SelectionChanged" />
                 <TextBlock x:Name="BranchFacts" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
+                <Button x:Name="BringInButton" Style="{DynamicResource AccentButtonStyle}" Content="{l:T 'Bring this version into DevHub'}" Margin="0,12,0,0" Click="BringIn_Click" />
+                <TextBlock Text="{l:T 'This copies the code and its history to this PC. GitHub stays as it is.'}" TextWrapping="Wrap" FontSize="13" Margin="0,4,0,0"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
             </StackPanel>
         </Border>
 

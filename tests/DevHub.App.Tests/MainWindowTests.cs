@@ -12,8 +12,10 @@ using DevHub.Core.Tests;
 namespace DevHub.App.Tests;
 
 /// <summary>Stands in for the owner's GitHub account.</summary>
-internal sealed class SampleGitHub : IGitHubProjects
+internal sealed class SampleGitHub(FolderRepository code) : IGitHubProjects
 {
+    public Task<BackupPlace> PlaceAsync(string fullName, CancellationToken cancel) => Task.FromResult(code.Place);
+
     private static readonly DateTimeOffset Day = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
 
     public Task<IReadOnlyList<GitHubProject>> ListAsync(CancellationToken cancel) => Task.FromResult<IReadOnlyList<GitHubProject>>(
@@ -219,8 +221,9 @@ public sealed class MainWindowTests
         var temp = Directory.CreateTempSubdirectory("devhub-ui-").FullName;
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         var home = Path.Combine(temp, "settings");
+        var github = new FolderRepository(Path.Combine(temp, "shop"));
         Services Start() => Services.Create(home, Path.Combine(temp, "projects"), new ScriptedAi(), new ScriptedAi(),
-            new FolderAccount(Path.Combine(temp, "github")), new SampleGitHub());
+            new FolderAccount(Path.Combine(temp, "github")), new SampleGitHub(github));
         var window = new MainWindow(Start()) { Confirm = _ => true };
         window.Show();
         Settle(window);
@@ -308,6 +311,20 @@ public sealed class MainWindowTests
         Assert.Contains("This is the main branch", Find<TextBlock>(window, "BranchFacts").Text);
         Assert.Equal("main", window.Services.Memory.GitHubBranch("sam/shop"));
 
+        // Bringing one in copies its code and history, and newer code can follow.
+        branches.SelectedIndex = 0;
+        Settle(window);
+        Click(window, "BringInButton");
+        NoProblem(window);
+        Assert.Equal(("shop", "Real"), (Find<TextBlock>(window, "Heading").Text, Find<TextBlock>(window, "KindLabel").Text));
+        Assert.Equal(["New look", "First"], Find<ListBox>(window, "Versions").Items.Cast<VersionRow>().Select(v => v.Version.Name));
+        github.Commit("Window.cs", "3", "Fix");
+        Click(window, "GetNewestButton");
+        NoProblem(window);
+        Assert.Equal("New changes: 1.", Find<TextBlock>(window, "GitHubResult").Text);
+        Assert.Equal(3, Find<ListBox>(window, "Versions").Items.Count);
+        Screenshot(window, "18-github-app");
+
         // A command that is turned off is refused, and works again when it is on.
         Click(window, "SettingsButton");
         void Allow(bool allowed)
@@ -349,7 +366,7 @@ public sealed class MainWindowTests
         Find<ListBox>(khmer, "Apps").SelectedIndex = 0;
         Settle(khmer);
         NoProblem(khmer);
-        Assert.Equal("main", ((GitHubBranch)Find<ComboBox>(khmer, "Branches").SelectedItem).Name);
+        Assert.Equal("new-look", ((GitHubBranch)Find<ComboBox>(khmer, "Branches").SelectedItem).Name);
         Screenshot(khmer, "17-github-khmer-dark");
         var projects = Find<ListBox>(khmer, "Projects");
         for (var i = 0; i < projects.Items.Count; i++)
@@ -369,7 +386,7 @@ public sealed class MainWindowTests
         var again = new MainWindow(Start());
         again.Show();
         Settle(again);
-        Assert.Equal(3, Find<ListBox>(again, "Projects").Items.Count);
+        Assert.Equal(4, Find<ListBox>(again, "Projects").Items.Count);
         Assert.Equal((Look.Dark, Language.Khmer, other), (again.Services.Settings.Look, again.Services.Settings.Language, again.Services.Library.ProjectsFolder));
         again.Close();
     }
