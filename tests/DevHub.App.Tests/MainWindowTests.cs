@@ -430,7 +430,8 @@ public sealed class MainWindowTests
         var pixels = new byte[stride * image.PixelHeight];
         image.CopyPixels(pixels, stride, 0);
         var problems = new List<string>();
-        foreach (var text in Descendants(content).OfType<TextBlock>().Where(t => t.IsVisible && t.Text.Length > 0 && t.ActualWidth > 0))
+        // Single symbols, such as the hidden tick in an empty box, use letters from \uE000 to \uF8FF.
+        foreach (var text in Descendants(content).OfType<TextBlock>().Where(t => t.IsVisible && t.ActualWidth > 0 && t.Text.Any(c => !char.IsWhiteSpace(c) && c is < '\uE000' or > '\uF8FF')))
         {
             var shown = $"\"{(text.Text.Length > 40 ? text.Text[..40] : text.Text)}\"";
             var box = text.TransformToAncestor(content).TransformBounds(new Rect(text.RenderSize));
@@ -488,8 +489,11 @@ public sealed class MainWindowTests
         using (var drawing = visual.RenderOpen())
         {
             drawing.DrawRectangle((Brush)window.FindResource("ApplicationBackgroundBrush"), null, new Rect(0, 0, width, height));
-            drawing.DrawRectangle(new VisualBrush(content) { Stretch = Stretch.None }, null,
-                new Rect(content.Margin.Left, content.Margin.Top, content.ActualWidth, content.ActualHeight));
+            // Without a fixed view, something drawn outside the window would move the whole picture.
+            var view = new Rect(0, 0, content.ActualWidth, content.ActualHeight);
+            var brush = new VisualBrush(content) { Stretch = Stretch.None, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = view };
+            view.Offset(content.Margin.Left, content.Margin.Top);
+            drawing.DrawRectangle(brush, null, view);
         }
         var image = new RenderTargetBitmap((int)width * 2, (int)height * 2, 192, 192, PixelFormats.Pbgra32);
         image.Render(visual);
