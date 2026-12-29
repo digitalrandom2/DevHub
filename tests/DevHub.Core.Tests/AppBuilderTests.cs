@@ -35,7 +35,11 @@ public abstract class AppBuilderTestBase : IDisposable
         public void Report(JobResult value) => jobs.Add(value);
     }
 
-    protected Task<BuildReport> Build(ScriptedAi ai, ScriptedAi? reviewer = null) => new AppBuilder(ai, new Tools()) { Jobs = new JobLog(_jobs), Reviewer = reviewer }.BuildAsync(_draft, new Log(_progress), default);
+    protected Task<BuildReport> Build(ScriptedAi ai, ScriptedAi? reviewer = null) => Build(Magnitude(ai, reviewer));
+
+    protected static AiTeam Magnitude(ScriptedAi ai, ScriptedAi? reviewer = null) => AiTeam.Of(Agents.Magnitude, ai, reviewer);
+
+    protected Task<BuildReport> Build(AiTeam team, BuildRecord? record = null) => new AppBuilder(team, new Tools()) { Jobs = new JobLog(_jobs), Record = record }.BuildAsync(_draft, new Log(_progress), default);
 
     protected string Read(string path) => File.ReadAllText(Path.Combine(_draft, path));
 }
@@ -45,7 +49,7 @@ public sealed class AppPlanTests : AppBuilderTestBase
     [Fact]
     public async Task A_plan_is_read_from_the_answer()
     {
-        var plan = await new AppBuilder(new ScriptedAi(StockApp.Plan), new Tools()).PlanAsync("កម្មវិធីគ្រប់គ្រងស្តុក", null, default);
+        var plan = await new AppBuilder(Magnitude(new(StockApp.Plan)), new Tools()).PlanAsync("កម្មវិធីគ្រប់គ្រងស្តុក", null, default);
         Assert.Equal(("ស្តុកទំនិញ", 3), (plan.Name, plan.Promises.Count));
     }
 
@@ -53,7 +57,7 @@ public sealed class AppPlanTests : AppBuilderTestBase
     public async Task A_bad_plan_is_asked_for_again_and_then_given_up()
     {
         var ai = new ScriptedAi("no plan", ScriptedAi.TooLong, "{ broken", "no");
-        await Assert.ThrowsAsync<DevHubException>(() => new AppBuilder(ai, new Tools()).PlanAsync("A stock list", null, default));
+        await Assert.ThrowsAsync<DevHubException>(() => new AppBuilder(Magnitude(ai), new Tools()).PlanAsync("A stock list", null, default));
         Assert.Equal(4, ai.Requests.Count);
     }
 }

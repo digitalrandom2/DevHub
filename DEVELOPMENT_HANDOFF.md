@@ -18,13 +18,16 @@ A Windows app for one owner with no coding experience and a small budget. It tur
 
 ## Where things stand
 
-Version 0.2.0 completes Prompt 01, Foundation. Version 0.3.0 looks at GitHub apps and brings them in. Version 0.4.0 tests, builds and opens GitHub apps made with .NET. Version 0.5.0 changes such an app with Codex and sends a pull request. Version 0.6.0 does the same for Electron apps. Version 0.6.1 makes the change button easier to find. All are on main. Version 0.7.0 merges a sent change and shows the next step. It is in review.
+Version 0.2.0 completes Prompt 01, Foundation. Version 0.3.0 looks at GitHub apps and brings them in. Version 0.4.0 tests, builds and opens GitHub apps made with .NET. Version 0.5.0 changes such an app with Codex and sends a pull request. Version 0.6.0 does the same for Electron apps. Version 0.6.1 makes the change button easier to find. Version 0.7.0 merges a sent change and shows the next step. All of these are on main. Version 0.8.0 lets the owner choose Claude, Codex or Magnitude. It is in review.
 
 Open points:
 
 1. The backup to a real GitHub account works (2026-12-29). Bringing it back on another PC has not been tried.
 2. Khmer wording was written by an AI and needs a Khmer reader.
 3. Messages from `DevHub.Core` are in English only.
+4. `ClaudeEngine` has not been tried with a signed-in Claude Code. Try `tools/DevHub.Trial` with `--claude --codex` on the owner's PC, and check which jobs Claude gives away.
+5. The owner trusts Claude first, Codex second, and doesn't trust Magnitude with apps that matter. See `Prompts.Lead` and `Agents.Strengths`.
+6. Claude shares out jobs only for apps that DevHub builds. A GitHub app is changed by one AI, and nobody reviews that change except its tests and the owner.
 
 ## Next phase
 
@@ -34,10 +37,10 @@ Connect the owner's existing GitHub apps as real projects, one app first:
 2. Done in 0.3.0: bring an app in with its own Git history (`GitHubCode`). Bringing in and updating only fetch.
 3. Done in 0.4.0 for .NET: `GitHubAppWork` tests and publishes a copy in the project's `build` folder. Add commands for other kinds of app to `CommandService`, one kind at a time.
 4. Done in 0.5.0 for .NET: `GitHubAppChange` changes a copy with Codex, and `GitHubCode.Send` is the only code that pushes to these repositories. It only makes new branches named `devhub/...`. Don't let the small local AI change large apps.
-5. In review in 0.7.0: `GitHubAppChange.MergeAsync`, and the next step at the top of a GitHub app (`ShowProject` in `MainWindow`). The owner asked that DevHub itself always says what to do next. Keep that for new features.
+5. Done in 0.7.0: `GitHubAppChange.MergeAsync`, and the next step at the top of a GitHub app (`ShowProject` in `MainWindow`). The owner asked that DevHub itself always says what to do next. Keep that for new features.
 6. Done in 0.6.0 for Electron: see `ElectronApp`. DevHub needs Node.js 22 or newer for these apps.
 
-After that: Claude Code as a second reviewer, automatic backup, an installer, and a small phone page to send ideas, follow progress, and approve or stop work. All work keeps running on the Windows PC. The owner agreed to this shape: the page is only a front end. The suggested design is that the PC connects outward to a private relay, so nothing on the PC is opened to the internet, and that the phone can only send a fixed set of requests. The build steps and their record already live in `DevHub.Core`. The questions asked before a real project changes are still in `MainWindow` (`MayChange`, `MayRun`), and must move to the core before a phone can answer them.
+After that: automatic backup, an installer, and a small phone page to send ideas, follow progress, and approve or stop work. All work keeps running on the Windows PC. The owner agreed to this shape: the page is only a front end. The suggested design is that the PC connects outward to a private relay, so nothing on the PC is opened to the internet, and that the phone can only send a fixed set of requests. The build steps and their record already live in `DevHub.Core`. The questions asked before a real project changes are still in `MainWindow` (`MayChange`, `MayRun`), and must move to the core before a phone can answer them.
 
 ## Working on it
 

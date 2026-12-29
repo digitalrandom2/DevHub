@@ -7,6 +7,9 @@ public enum Look { System, Light, Dark }
 
 public enum Language { English, Khmer }
 
+/// <summary>The AI that plans and builds apps. Claude can also give jobs to the others.</summary>
+public enum Leader { Magnitude, Codex, Claude }
+
 /// <summary>The owner's choices for DevHub itself, in one small file.</summary>
 public sealed class Settings(string file)
 {
@@ -15,13 +18,21 @@ public sealed class Settings(string file)
     /// <remarks>Add new choices at the end, each with a default, so that older files still work.</remarks>
     private sealed record Values(
         bool UseCodex = false, DateTimeOffset? LastBackup = null,
-        bool SetupDone = false, Look Look = Look.System, Language Language = Language.English, string? ProjectsFolder = null);
+        bool SetupDone = false, Look Look = Look.System, Language Language = Language.English, string? ProjectsFolder = null,
+        Leader Leader = Leader.Magnitude);
 
-    /// <summary>Whether Codex reviews finished apps. Off until the owner turns it on, because it sends code to OpenAI.</summary>
+    /// <summary>Whether Codex helps when another AI leads. Off until the owner turns it on, because it sends code to OpenAI.</summary>
     public bool UseCodex
     {
         get => Read().UseCodex;
         set => Write(Read() with { UseCodex = value });
+    }
+
+    /// <summary>Who plans and builds. The free AI until the owner chooses another, because the others send code to their makers.</summary>
+    public Leader Leader
+    {
+        get => Read().Leader;
+        set => Write(Read() with { Leader = value });
     }
 
     /// <summary>When everything was last backed up without a problem.</summary>

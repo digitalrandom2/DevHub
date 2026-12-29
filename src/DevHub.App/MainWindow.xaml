@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:l="clr-namespace:DevHub.App"
+        xmlns:p="clr-namespace:DevHub.App.Pages"
         Title="Digital Random | DevHub" Width="1120" Height="780" MinWidth="820" MinHeight="560"
         FontFamily="Segoe UI, Leelawadee UI" FontSize="15"
         WindowStartupLocation="CenterScreen">
@@ -84,6 +85,7 @@
                              VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" />
                     <TextBlock Opacity="0.8" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"
                                Text="{l:T 'Example: Keep a list of goods in my shop. I add what I buy, take away what I sell, and see what is running low.'}" />
+                    <p:LeaderChoice x:Name="IdeaLeader" Margin="0,12,0,0" />
                     <Button x:Name="PlanButton" Style="{DynamicResource AccentButtonStyle}" Content="{l:T 'Make a plan'}" Margin="0,10,0,0"
                             HorizontalAlignment="Left" Click="Plan_Click" />
                 </StackPanel>
@@ -105,6 +107,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <TextBlock x:Name="TeamText" TextWrapping="Wrap" Margin="0,14,0,0" />
                         <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                             <Button x:Name="BuildButton" Style="{DynamicResource AccentButtonStyle}" Content="{l:T 'Build this app'}" Click="Build_Click" />
                             <Button x:Name="EditIdeaButton" Content="{l:T 'Change my description'}" Margin="10,0,0,0" Click="EditIdea_Click" />
@@ -170,6 +173,7 @@
                             <TextBox x:Name="AppChangeText" MaxLength="2000" Height="64" AcceptsReturn="True" TextWrapping="Wrap"
                                      VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" />
                         </DockPanel>
+                        <p:LeaderChoice x:Name="GitHubLeader" ForGitHub="True" Margin="0,8,0,0" />
                     </StackPanel>
                     <Border x:Name="ChangeBox" Margin="0,14,0,0" Padding="16" CornerRadius="4" BorderThickness="1"
                             Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
@@ -207,6 +211,7 @@
                             <Button x:Name="ChangeButton" DockPanel.Dock="Right" Content="{l:T 'Make this change'}" Margin="10,0,0,0" Click="Change_Click" />
                             <TextBox x:Name="ChangeText" MaxLength="2000" />
                         </DockPanel>
+                        <p:LeaderChoice x:Name="ChangeLeader" Margin="0,10,0,0" />
                     </StackPanel>
                 </StackPanel>
 

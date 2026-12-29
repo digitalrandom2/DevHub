@@ -20,7 +20,7 @@ There are two direct packages in the product: `Microsoft.Data.Sqlite` and `LibGi
 | UI | `src/DevHub.App`: `MainWindow` (projects and work), `Pages/` (one file per page), `Texts` (languages), `Services` (what the screens may use) |
 | Domain | `Memory/Records.cs`, `ProjectLibrary.cs`, `ProjectHistory.cs` |
 | Persistence | `Memory/Database.cs` (schema and upgrades), `Memory/ProjectMemory.cs`, `Settings.cs`, `SafeFiles.cs` |
-| Providers | `IAiEngine` and `LocalAiEngine`, `IReviewEngine` and `CodexEngine` |
+| Providers | `IAiEngine` and `LocalAiEngine`, `IReviewEngine` with `CodexEngine` and `ClaudeEngine`, `AiTeam` (who does each job) |
 | Execution | `Execution/CommandService.cs`, `GitHubAppWork.cs`, `GitHubAppChange.cs`, `Programs.cs`, `ProcessGroup.cs` |
 | Builds and QA | `AppBuilder.cs`, `AppToolchain.cs`, `Template/`, `Sample/` |
 | Release | `ProjectLibrary.ExportZip`, `scripts/build.ps1`. There is no installer yet |
@@ -41,7 +41,8 @@ Never change a released database upgrade. Add a new one, and a test that starts 
 ## Safety rules
 
 1. An AI only returns the contents of files that DevHub asked for. It never gets a command line.
-2. Every program that runs for a project goes through `CommandService`. There is no shell. To allow a new command, add it to the list with a rule for its arguments. Two sign-in helpers are outside it, because they never touch a project: Codex in `CodexEngine` and Git's credential helper in `GitHubAccount`.
+   `ClaudeEngine` starts Claude Code with no tools, no connected services and none of the owner's own Claude settings, and removes API keys so that nothing is billed by use. DevHub never signs in for the owner: Anthropic doesn't allow other apps to offer Claude sign-in.
+2. Every program that runs for a project goes through `CommandService`. There is no shell. To allow a new command, add it to the list with a rule for its arguments. Three programs are outside it, because they never touch a project: Codex in `CodexEngine`, Claude Code in `ClaudeEngine` and Git's credential helper in `GitHubAccount`.
 3. An import never runs anything, never follows links, and leaves out files that usually hold passwords.
 4. A GitHub app is changed on a copy. `GitHubCode.Send` is the only code that pushes to such an app. It makes one new branch that starts with `devhub/`, never forces, and runs only after the owner agreed. `GitHubAccount.MergeAsync` is the only code that changes an existing branch. It merges only a pull request that DevHub sent, at exactly the version that was sent, after the owner agreed. `SourceFiles` decides which files an AI may see and change. A changed copy is built and tested on this PC before anybody reads its code.
 5. `ElectronApp` holds what is special about Electron apps. npm is started through Node.js with a fixed list of steps. The app opens with `--user-data-dir` in the project's folder. An app that sets its own data folder in code would not follow this, so check that before adding one. Its AI may not change `package.json`, `scripts/`, a folder with a `wrangler` file, or files that such a folder imports.

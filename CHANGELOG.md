@@ -2,7 +2,15 @@
 
 Newest first. The version is set in `Directory.Build.props`.
 
-## 0.7.0 (in review)
+## 0.8.0 (in review)
+
+- **Who does the work?** The owner chooses Claude, Codex or Magnitude, next to each description and on the AI helpers page. DevHub starts with Magnitude, as before, and remembers the choice.
+- **Claude can lead.** It plans, decides which AI writes the checks, the logic and the window, reviews what the others made, and takes over a job that a helper can't finish. The plan shows who does what. Codex helps only when the owner turned that on.
+- **Codex can plan and build** new apps too, without Magnitude.
+- **GitHub apps** can be changed by Claude or Codex.
+- Claude works through Anthropic's own Claude Code program, with the owner's sign-in and plan. It gets no tools and can't open files. DevHub refuses a sign-in that bills by use.
+
+## 0.7.0
 
 - **What to do next.** The page of a GitHub app shows the next step at the top, with its button: get the code, build, open, try a change, send it or merge it.
 - **Merge it into my app.** A sent change is merged from DevHub, which then gets the newest code. DevHub asks first, and merges only exactly what was sent, only when it still fits and GitHub's automatic tests, if there are any, have passed.

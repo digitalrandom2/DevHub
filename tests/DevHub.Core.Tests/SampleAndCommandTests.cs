@@ -13,7 +13,7 @@ public sealed class SampleTests : AppBuilderTestBase
         var history = library.Open(project);
         history.StartDraft();
         AppBuilder.PrepareSample(history.DraftFolder);
-        var builder = new AppBuilder(new ScriptedAi(), new Tools { Commands = new CommandService(library.Memory) { CurrentProject = project.Id } })
+        var builder = new AppBuilder(AiTeam.Of(Agents.Magnitude, new ScriptedAi()), new Tools { Commands = new CommandService(library.Memory) { CurrentProject = project.Id } })
             { Record = new BuildRecord(library.Memory, project.Id) };
         var report = await builder.BuildAsync(history.DraftFolder, null, default);
 
@@ -32,7 +32,7 @@ public sealed class SampleTests : AppBuilderTestBase
         using var temp = new TempFolder();
         var library = new ProjectLibrary(Path.Combine(temp.Path, "s"), Path.Combine(temp.Path, "p"));
         AppBuilder.Prepare(_draft, "A stock list", Plan);
-        var builder = new AppBuilder(new ScriptedAi("no", "no", "no", "no"), new Tools()) { Record = new BuildRecord(library.Memory, "p") };
+        var builder = new AppBuilder(AiTeam.Of(Agents.Magnitude, new ScriptedAi("no", "no", "no", "no")), new Tools()) { Record = new BuildRecord(library.Memory, "p") };
         await Assert.ThrowsAnyAsync<DevHubException>(() => builder.BuildAsync(_draft, null, default));
         var steps = library.Memory.Tasks("p");
         Assert.Equal(TaskState.Failed, steps[0].State);
