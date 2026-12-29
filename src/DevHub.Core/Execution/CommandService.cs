@@ -33,7 +33,10 @@ public sealed class CommandService(ProjectMemory? memory = null)
         TimeSpan.FromMinutes(1), a => a is [var program] && program.EndsWith("Checks.dll", StringComparison.Ordinal));
 
     public static readonly AllowedCommand OpenApp = new("open", "Open an app that DevHub built",
-        TimeSpan.FromMinutes(1), a => a.Count == 0);
+        TimeSpan.FromMinutes(1), a => a.Count == 0 || (a is [var data] && data.StartsWith(PracticeData, StringComparison.Ordinal)));
+
+    /// <summary>Makes an Electron app keep its data in the folder that follows.</summary>
+    internal const string PracticeData = "--user-data-dir=";
 
     /// <summary>Results go to files next to the copied code, so they can be counted.</summary>
     internal static readonly string[] TestOptions = ["--logger", "trx;LogFilePrefix=devhub", "--results-directory", "../results", .. BuildOptions];
@@ -47,6 +50,25 @@ public sealed class CommandService(ProjectMemory? memory = null)
     public static readonly AllowedCommand BuildGitHubApp = new("github-build", "Build your GitHub apps",
         TimeSpan.FromMinutes(20), a => a is ["publish", var project, ..] && IsProject(project) && a.Skip(2).SequenceEqual(PublishOptions));
 
+    public static readonly AllowedCommand CheckNode = new("node-check", "Look for Node.js",
+        TimeSpan.FromSeconds(30), a => a is ["--version"]);
+
+    internal static readonly string[] PackageOptions = ["ci", "--no-audit", "--no-fund"];
+
+    public static readonly AllowedCommand GetPackages = new("npm-packages", "Get the packages of your Electron apps",
+        TimeSpan.FromMinutes(20), a => a.Count > 0 && IsNpm(a[0]) && a.Skip(1).SequenceEqual(PackageOptions));
+
+    public static readonly AllowedCommand TestElectronApp = new("npm-test", "Run the tests of your Electron apps",
+        TimeSpan.FromMinutes(20), a => a is [var npm, "test"] && IsNpm(npm));
+
+    public static readonly AllowedCommand BuildElectronApp = new("npm-build", "Build your Electron apps",
+        TimeSpan.FromMinutes(20), a => a is [var npm, "run", ElectronApp.BuildScript] && IsNpm(npm));
+
+    public static readonly AllowedCommand CheckScript = new("node-read", "Check changed code of your Electron apps, without running it",
+        TimeSpan.FromMinutes(1), a => a is ["--check", var file] && ElectronApp.IsScript(file) && SourceFiles.IsPlain(file));
+
+    private static bool IsNpm(string path) => Path.IsPathFullyQualified(path) && Path.GetFileName(path) == "npm-cli.js";
+
     /// <summary>True for a project file below the folder it runs in, and never for an option.</summary>
     private static bool IsProject(string path) => path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
         && !path.StartsWith('-') && !path.StartsWith('@') && !path.StartsWith('/') && !path.Contains(':') && !path.Contains('\\') && !path.Split('/').Contains("..");
@@ -57,7 +79,7 @@ public sealed class CommandService(ProjectMemory? memory = null)
     /// <summary>The project that is open, for the log.</summary>
     public string? CurrentProject { get; set; }
 
-    public static readonly IReadOnlyList<AllowedCommand> All = [CheckBuilder, Build, RunChecks, OpenApp, TestGitHubApp, BuildGitHubApp, CheckGit];
+    public static readonly IReadOnlyList<AllowedCommand> All = [CheckBuilder, Build, RunChecks, OpenApp, TestGitHubApp, BuildGitHubApp, CheckNode, GetPackages, TestElectronApp, BuildElectronApp, CheckScript, CheckGit];
 
     public IReadOnlyList<ToolPermission> Permissions() =>
         All.Select(c => new ToolPermission(c.Id, c.Why, memory?.Permission(c.Id) ?? true)).ToList();
@@ -118,6 +140,7 @@ public sealed class CommandService(ProjectMemory? memory = null)
         if (!SafeFiles.IsInside(request.Folder, request.Root)) throw Refused(request, "its folder is outside the project");
         // A program that is a full path must be the project's own. Others, such as Git, are found by DevHub itself.
         if (request.Command == OpenApp && !SafeFiles.IsInside(request.Program, request.Root)) throw Refused(request, "the app is outside the project");
+        if (request.Command == OpenApp && request.Arguments is [var data] && !SafeFiles.IsInside(data[PracticeData.Length..], request.Root)) throw Refused(request, "its data folder is outside the project");
         if (request.Command == RunChecks && !SafeFiles.IsInside(request.Arguments[0], request.Root)) throw Refused(request, "the checks are outside the project");
     }
 

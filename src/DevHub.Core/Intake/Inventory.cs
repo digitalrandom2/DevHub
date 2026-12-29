@@ -20,6 +20,7 @@ public sealed record Inventory(string Kind, int Files, long Size, IReadOnlyList<
 
         var ours = AppBuilder.LoadState(folder) is not null;
         var kind = ours ? "DevHub app"
+            : ElectronApp.Read(folder) is not null ? "Electron"
             : Has("pubspec.yaml") ? "Flutter"
             : Has("AndroidManifest.xml") ? "Android"
             : paths.Any(p => p.Contains(".xcodeproj/", StringComparison.OrdinalIgnoreCase)) ? "iPhone, iPad or Mac"

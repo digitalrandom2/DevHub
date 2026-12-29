@@ -2,7 +2,14 @@
 
 Newest first. The version is set in `Directory.Build.props`.
 
-## 0.5.0 (in review)
+## 0.6.0 (in review)
+
+- **GitHub apps made with Electron** can be tested, built, opened and changed in your own words, like .NET apps. The app needs a `build:win` script and a lock file, and its tests must use Node's own test runner.
+- **Practice data.** An Electron app opened from DevHub keeps its data in the project's folder, so the owner's real data is not touched. Its tests run with an empty home folder.
+- **The live online service is left alone.** DevHub's AI can't change an app's Cloudflare service, the files that the service uses too, the scripts folder or `package.json`. DevHub never publishes a service.
+- The PC check also looks for Node.js, which only Electron apps need.
+
+## 0.5.0
 
 - **Change a GitHub app in your own words.** Codex changes a separate copy. DevHub builds it and runs the app's tests, and sends problems back up to three times. A change may not break or remove a test.
 - **Try the change, send it to GitHub, or throw it away.** Sending makes a new branch and a pull request. DevHub can't write to an existing branch.

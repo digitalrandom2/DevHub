@@ -44,7 +44,8 @@ Never change a released database upgrade. Add a new one, and a test that starts 
 2. Every program that runs for a project goes through `CommandService`. There is no shell. To allow a new command, add it to the list with a rule for its arguments. Two sign-in helpers are outside it, because they never touch a project: Codex in `CodexEngine` and Git's credential helper in `GitHubAccount`.
 3. An import never runs anything, never follows links, and leaves out files that usually hold passwords.
 4. A GitHub app is changed on a copy. `GitHubCode.Send` is the only code that pushes to such an app. It makes one new branch that starts with `devhub/`, never forces, and runs only after the owner agreed. `SourceFiles` decides which files an AI may see and change. A changed copy is built and tested on this PC before anybody reads its code.
-5. The working app changes only when the owner clicks **Keep it** or goes back to a version.
-6. Text is cleaned with `ProjectMemory.Redact` before it is logged. This catches common shapes of secrets, not all of them.
+5. `ElectronApp` holds what is special about Electron apps. npm is started through Node.js with a fixed list of steps. The app opens with `--user-data-dir` in the project's folder. An app that sets its own data folder in code would not follow this, so check that before adding one. Its AI may not change `package.json`, `scripts/`, a folder with a `wrangler` file, or files that such a folder imports.
+6. The working app changes only when the owner clicks **Keep it** or goes back to a version.
+7. Text is cleaned with `ProjectMemory.Redact` before it is logged. This catches common shapes of secrets, not all of them.
 
 `CommandService` is not a sandbox. A finished app has the owner's normal Windows permissions.

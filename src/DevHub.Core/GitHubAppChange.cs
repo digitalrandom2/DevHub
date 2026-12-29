@@ -43,11 +43,13 @@ public sealed class GitHubAppChange(GitHubAppWork work, IReviewEngine ai, IGitHu
             await ai.EnsureReadyAsync(cancel);
             var start = GitHubCode.CleanVersion(GitHubCode.FolderOf(project));
             var (code, parts) = await work.PrepareAsync(project, Root(project), progress, cancel);
-            if (parts.App is null) throw new DevHubException("DevHub didn't find an app to build here.", "DevHub can change .NET apps for Windows.");
+            if (parts.App is null) throw new DevHubException("DevHub didn't find an app to build here.", GitHubAppWork.NeedsApp);
             // Tests that failed before are not the fault of this change.
             var before = parts.Tests.Count == 0 ? null : await TestAsync();
 
             var all = SourceFiles.List(code);
+            // Scripts can build and publish, and may reach the live online service.
+            IReadOnlyList<string> kept = parts.Electron ? ["scripts/", .. ElectronApp.OnlineService(code, all)] : [];
             progress?.Report("Codex is reading the app");
             var shown = await ChooseAsync(code, all, request, cancel);
             var changed = new HashSet<string>();
@@ -57,6 +59,7 @@ public sealed class GitHubAppChange(GitHubAppWork work, IReviewEngine ai, IGitHu
             {
                 progress?.Report(attempt == 0 ? "Codex is making the change" : "Codex is fixing a problem in the change");
                 var question = new StringBuilder($"The owner asks for this change:\n{request}\n\nAll files of the app:\n{string.Join('\n', all)}");
+                if (parts.Electron) question.Append($"\n\nYou may read these, but not change them: package.json, {string.Join(", ", kept)}. The live online service of the app is updated separately, so the app must keep working with it as it is.");
                 foreach (var file in shown) question.Append(Show(code, file));
                 if (problem is not null) question.Append($"\n\nYour last answer had this problem. The files above show how the code is now. Fix it:\n{problem}");
                 CodeEdits edits;
@@ -69,11 +72,13 @@ public sealed class GitHubAppChange(GitHubAppWork work, IReviewEngine ai, IGitHu
                     problem = "You have now been given the files you asked for that exist. Make the change.";
                     continue;
                 }
-                problem = edits.Apply(code, shown, out var files);
+                problem = edits.Apply(code, shown, out var files, kept);
                 if (problem is not null) continue;
                 changed.UnionWith(files);
                 shown = shown.Union(files).ToList();
                 if (edits.Summary.Length > 0) summary = edits.Summary;
+
+                if (parts.Electron && await work.CheckScriptsAsync(project, code, files, cancel) is { } unreadable) { problem = unreadable; continue; }
 
                 progress?.Report("Building the app");
                 string program;
