@@ -74,7 +74,8 @@ internal static class Prompts
         - public partial class MainWindow : Window, with one field: private readonly AppLogic _logic = new();
         - Call InitializeComponent() first in the constructor, then show the saved data.
         - All calculation and saving goes through _logic. After each action, show the new data.
-        - Read numbers with decimal.TryParse or int.TryParse. When input is wrong, or _logic throws ArgumentException, show the message with MessageBox.Show.
+        - Read numbers with Numbers.TryRead(text, out int number) or Numbers.TryRead(text, out decimal number), which already exist in MyApp
+          and also accept Khmer digits. Do not use int.TryParse or decimal.TryParse. When input is wrong, or _logic throws ArgumentException, show the message with MessageBox.Show.
 
         All text on the screen is in the language of the owner's idea.
         """;

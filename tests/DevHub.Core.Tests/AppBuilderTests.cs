@@ -165,6 +165,27 @@ public sealed class AiAnswerTests : AppBuilderTestBase
 public sealed class ToolchainLimitTests : AppBuilderTestBase
 {
     [Fact]
+    public async Task Built_apps_can_read_Khmer_digits()
+    {
+        AppBuilder.Prepare(_draft, "A stock list", Plan);
+        File.WriteAllText(Path.Combine(_draft, "Logic", "AppLogic.cs"), "namespace MyApp; public class AppLogic { }");
+        File.WriteAllText(Path.Combine(_draft, "Checks", "Checks.cs"), """
+            using MyApp;
+            namespace MyApp.Checks;
+            public static class C
+            {
+                [Promise(1)] public static void Khmer() { Expect.True(Numbers.TryRead("១២៣", out int n), "not read"); Expect.Equal(123, n); }
+                [Promise(1)] public static void Latin() { Expect.True(Numbers.TryRead("2.5", out decimal n), "not read"); Expect.Equal(2.5m, n); }
+                [Promise(1)] public static void Words() => Expect.True(!Numbers.TryRead("ពីរ", out int _) && !Numbers.TryRead(null, out decimal _), "read");
+            }
+            """);
+        var (build, checks) = await new AppToolchain().CheckAsync(_draft, default);
+        Assert.True(build.Passed, build.Problems);
+        Assert.Equal(3, checks.Count);
+        Assert.All(checks, c => Assert.True(c.Passed, c.Problem));
+    }
+
+    [Fact]
     public async Task A_loop_that_never_ends_is_stopped()
     {
         AppBuilder.Prepare(_draft, "A stock list", Plan);
