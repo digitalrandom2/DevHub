@@ -28,7 +28,14 @@ public abstract class AppBuilderTestBase : IDisposable
 
     protected static readonly AppPlan Plan = new("Stock", "Keeps a list of goods.", "A list.", ["Adding works", "Selling works", "Data is kept"]);
 
-    protected Task<BuildReport> Build(ScriptedAi ai) => new AppBuilder(ai, new Tools()).BuildAsync(_draft, new Log(_progress), default);
+    protected readonly List<JobResult> _jobs = [];
+
+    private sealed class JobLog(List<JobResult> jobs) : IProgress<JobResult>
+    {
+        public void Report(JobResult value) => jobs.Add(value);
+    }
+
+    protected Task<BuildReport> Build(ScriptedAi ai) => new AppBuilder(ai, new Tools()) { Jobs = new JobLog(_jobs) }.BuildAsync(_draft, new Log(_progress), default);
 
     protected string Read(string path) => File.ReadAllText(Path.Combine(_draft, path));
 }
@@ -66,6 +73,7 @@ public sealed class AppBuildTests : AppBuilderTestBase
         var report = await Build(ai);
 
         Assert.Equal(2, report.Repairs);
+        Assert.Equal([("writing checks", 0), ("writing logic", 1), ("building the window", 1)], _jobs.Select(j => (j.Job, j.Problems.Count)));
         Assert.Equal([1, 2, 3], report.Checks.Where(c => c.Passed).Select(c => c.Promise));
         Assert.Contains("expected 7 but got 13", ai.Requests[2]);
         Assert.Contains("Missing_Click", ai.Requests[4]);

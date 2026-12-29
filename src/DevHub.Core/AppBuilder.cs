@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -16,6 +17,10 @@ public enum BuildStage { Planned, ChecksLocked, LogicPasses, Finished }
 /// <param name="Change">The latest change the owner asked for, or nothing for a new app.</param>
 public sealed record BuildState(string Idea, AppPlan Plan, BuildStage Stage, string? Change = null);
 
+/// <summary>How well the AI did one kind of job, so that a job it is weak at can be given to another AI.</summary>
+/// <param name="Problems">What was wrong with each answer that was refused.</param>
+public sealed record JobResult(string Job, bool Passed, TimeSpan Time, IReadOnlyList<string> Problems);
+
 /// <param name="Repairs">How many times the AI had to fix its own work.</param>
 public sealed record BuildReport(int Repairs, IReadOnlyList<CheckResult> Checks);
 
@@ -32,6 +37,10 @@ public sealed record BuildReport(int Repairs, IReadOnlyList<CheckResult> Checks)
 public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
 {
     private const int MaxRepairs = 3;
+
+    /// <summary>Receives the result of each job when it ends, also when it fails.</summary>
+    public IProgress<JobResult>? Jobs { get; init; }
+
     private const string StateFile = "devhub.json";
     private const string Logic = "Logic/AppLogic.cs";
     private const string Checks = "Checks/Checks.cs";
@@ -55,6 +64,8 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
         await tools.EnsureReadyAsync(cancel);
         progress?.Report("Thinking about your idea. The first time can take a few minutes while the AI loads.");
         var problem = "";
+        var problems = new List<string>();
+        var watch = Stopwatch.StartNew();
         for (var attempt = 0; attempt <= MaxRepairs; attempt++)
         {
             var answer = await ai.AskAsync(Prompts.Plan, $"The owner's idea:\n{idea}{problem}", null, cancel);
@@ -63,14 +74,20 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
                 var (start, end) = (answer.IndexOf('{'), answer.LastIndexOf('}'));
                 var plan = end > start && start >= 0 ? JsonSerializer.Deserialize<AppPlan>(answer[start..(end + 1)], Json) : null;
                 if (plan is { Name.Length: > 0, Summary.Length: > 0, Screen.Length: > 0, Promises.Count: >= 2 and <= 6 }
-                    && plan.Promises.All(p => !string.IsNullOrWhiteSpace(p))) return plan;
+                    && plan.Promises.All(p => !string.IsNullOrWhiteSpace(p)))
+                {
+                    Jobs?.Report(new JobResult("planning", true, watch.Elapsed, problems));
+                    return plan;
+                }
                 problem = "\n\nYour last answer was missing a part. Fill in name, summary, screen and 2 to 6 promises.";
             }
             catch (JsonException e)
             {
                 problem = $"\n\nYour last answer was not valid JSON: {e.Message}";
             }
+            problems.Add(problem.Trim());
         }
+        Jobs?.Report(new JobResult("planning", false, watch.Elapsed, problems));
         throw new DevHubException("The AI couldn't turn this idea into a plan.", "Describe a smaller or simpler app, then try again.");
     }
 
@@ -112,7 +129,7 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
         if (state.Stage == BuildStage.Planned)
         {
             progress?.Report("Writing the checks your app must pass");
-            repairs += await WorkAsync(draft, Prompts.Checks, Describe(state), [Logic, Checks], [], async () =>
+            repairs += await WorkAsync("writing checks", draft, Prompts.Checks, Describe(state), [Logic, Checks], [], async () =>
             {
                 var (build, checks) = await tools.CheckAsync(draft, cancel);
                 if (!build.Passed) return build.Problems;
@@ -131,7 +148,7 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
             progress?.Report(state.Change is null ? "Building how your app works" : "Changing how your app works");
             try
             {
-                repairs += await WorkAsync(draft, Prompts.Logic, Describe(state), [Logic], [Checks], async () =>
+                repairs += await WorkAsync("writing logic", draft, Prompts.Logic, Describe(state), [Logic], [Checks], async () =>
                 {
                     var (build, checks) = await tools.CheckAsync(draft, cancel);
                     results = checks;
@@ -153,7 +170,7 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
         if (state.Stage == BuildStage.LogicPasses)
         {
             progress?.Report(state.Change is null ? "Building the window" : "Changing the window");
-            repairs += await WorkAsync(draft, Prompts.Window, Describe(state), [WindowLayout, WindowCode], [Logic], async () =>
+            repairs += await WorkAsync("building the window", draft, Prompts.Window, Describe(state), [WindowLayout, WindowCode], [Logic], async () =>
             {
                 var build = await tools.BuildAppAsync(draft, cancel);
                 if (!build.Passed) return build.Problems;
@@ -183,10 +200,12 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
     /// Returns how many repairs were needed.
     /// </summary>
     private async Task<int> WorkAsync(
-        string draft, string instructions, string task, string[] writable, string[] readable,
+        string job, string draft, string instructions, string task, string[] writable, string[] readable,
         Func<Task<string?>> test, IProgress<string>? progress, CancellationToken cancel)
     {
         string? problem = null;
+        var problems = new List<string>();
+        var watch = Stopwatch.StartNew();
         for (var repair = 0; repair <= MaxRepairs; repair++)
         {
             if (repair > 0) progress?.Report($"Fixing a problem (try {repair} of {MaxRepairs})");
@@ -202,12 +221,22 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
             var answer = await ai.AskAsync(instructions + Prompts.Format, request.ToString(), null, cancel);
             var files = ReadFiles(answer);
             problem = Refuse(files, writable, needsAll: writable.Any(path => !File.Exists(Path.Combine(draft, path))));
-            if (problem is not null) continue;
+            if (problem is not null)
+            {
+                problems.Add(problem);
+                continue;
+            }
 
             foreach (var (path, content) in files) SafeFiles.WriteAllTextAtomic(Path.Combine(draft, path), content);
             problem = await test();
-            if (problem is null) return repair;
+            if (problem is null)
+            {
+                Jobs?.Report(new JobResult(job, true, watch.Elapsed, problems));
+                return repair;
+            }
+            problems.Add(problem);
         }
+        Jobs?.Report(new JobResult(job, false, watch.Elapsed, problems));
         throw new GaveUpException();
     }
 

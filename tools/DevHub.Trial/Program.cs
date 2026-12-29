@@ -20,7 +20,8 @@ if (args is not [var output, ..] || Directory.Exists(output))
 
 using var ai = new LocalAiEngine();
 var tools = new AppToolchain();
-var builder = new AppBuilder(ai, tools);
+var jobs = new Jobs();
+var builder = new AppBuilder(ai, tools) { Jobs = jobs };
 Console.WriteLine($"Model: {await ai.FindModelAsync(default)}");
 Directory.CreateDirectory(output);
 var passed = 0;
@@ -45,8 +46,26 @@ foreach (var (name, idea) in chosen)
         Console.WriteLine($"FAILED after {watch.Elapsed:mm\\:ss}: {e.Message} {e.NextStep}");
     }
 }
+Console.WriteLine("\n== How well the AI did each kind of job");
+foreach (var job in jobs.All.GroupBy(j => j.Job))
+{
+    Console.WriteLine($"{job.Key}: finished {job.Count(j => j.Passed)} of {job.Count()}, right first time {job.Count(j => j.Passed && j.Problems.Count == 0)}, "
+        + $"{job.Sum(j => j.Problems.Count)} wrong answers, {job.Average(j => j.Time.TotalSeconds):0} seconds on average");
+}
 Console.WriteLine($"\n{passed} of {chosen.Count} apps passed. Files are in {Path.GetFullPath(output)}");
 return passed == chosen.Count ? 0 : 1;
+
+internal sealed class Jobs : IProgress<JobResult>
+{
+    public List<JobResult> All { get; } = [];
+
+    public void Report(JobResult value)
+    {
+        All.Add(value);
+        Console.WriteLine($"  [{value.Job}] {(value.Passed ? "done" : "GAVE UP")} in {value.Time.TotalSeconds:0} s");
+        foreach (var problem in value.Problems) Console.WriteLine($"    wrong answer: {problem.ReplaceLineEndings("\n      ")}");
+    }
+}
 
 internal sealed class Steps : IProgress<string>
 {
