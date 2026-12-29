@@ -13,6 +13,9 @@ public sealed record EventRow(string When, string Level, string? Project, string
         e.Level == EventLevel.Info ? "" : Texts.Get(e.Level == EventLevel.Error ? "Problem" : "Notice"), project, e.Text, e.ProjectId) { }
 
     public string FirstLine => Text.Split('\n')[0];
+
+    /// <summary>What a screen reader says for this line.</summary>
+    public override string ToString() => string.Join(", ", new[] { When, Level, Project, FirstLine }.Where(part => part is { Length: > 0 }));
 }
 
 /// <summary>The log, with search.</summary>

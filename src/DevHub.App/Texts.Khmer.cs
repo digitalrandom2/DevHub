@@ -240,7 +240,7 @@ public static partial class Texts
         ["✓ Tested and kept"] = "✓ បានតេស្ត និងរក្សាទុក",
         ["Timeline"] = "ជំហាន",
         ["Each build shows its steps here."] = "ការបង្កើតនីមួយៗបង្ហាញជំហានរបស់វានៅទីនេះ។",
-        ["Build started {0}"] = "ការបង្កើតបានចាប់ផ្ដើម {0}",
+        ["Started {0}"] = "បានចាប់ផ្ដើម {0}",
         ["Write the checks"] = "សរសេរការពិនិត្យ",
         ["Build how the app works"] = "បង្កើតរបៀបដំណើរការកម្មវិធី",
         ["Build the window"] = "បង្កើតផ្ទាំងកម្មវិធី",

@@ -9,6 +9,7 @@ Newest first. The version is set in `Directory.Build.props`.
 - **Open the app** opens the last build that worked. DevHub says when the code is newer than that build.
 - Both can be stopped, have a time limit of 20 minutes, and can be turned off in Settings.
 - Small explanations are darker. On the owner's screen the grey was hard to read.
+- Screen readers now say the name of each project, version and activity line, instead of how DevHub stores it.
 
 ## 0.3.0
 

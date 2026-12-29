@@ -326,6 +326,10 @@ public sealed class MainWindowTests
         Screenshot(window, "18-github-app");
         Assert.Equal(Visibility.Collapsed, Find<WrapPanel>(window, "GitHubWork").Visibility);
 
+        // A screen reader says the name of each line, not how DevHub stores it.
+        foreach (var name in new[] { "Projects", "Versions" })
+            Assert.All(Find<ListBox>(window, name).Items.Cast<object>(), line => Assert.DoesNotContain("{", line.ToString()));
+
         // An app with tests can be tested, built and opened, and a build says when it is out of date.
         github.AddShop();
         Click(window, "GetNewestButton");

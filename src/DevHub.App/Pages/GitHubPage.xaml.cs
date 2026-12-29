@@ -9,6 +9,9 @@ public sealed record GitHubRow(GitHubProject Project)
     public string When => Project.ChangedAt.LocalDateTime.ToString("d", Texts.Culture);
     public string Kind => string.Join(", ", new[] { Project.Language, Texts.Get(Project.Private ? "Private" : "Public"), Project.Archived ? Texts.Get("Archive") : null }
         .Where(part => part is not null));
+
+    /// <summary>What a screen reader says for this line.</summary>
+    public override string ToString() => $"{Project.Name}, {Kind}, {When}";
 }
 
 /// <summary>Shows the owner's existing GitHub apps, without changing them.</summary>
