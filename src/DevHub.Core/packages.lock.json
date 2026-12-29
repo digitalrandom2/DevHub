@@ -22,12 +22,6 @@
           "SQLitePCLRaw.core": "2.1.14"
         }
       },
-      "Microsoft.NET.ILLink.Tasks": {
-        "type": "Direct",
-        "requested": "[10.0.16, )",
-        "resolved": "10.0.16",
-        "contentHash": "a/UPROPeepgi+c+CnbVEpFbUuX3/XNHHKFKOLt+OKe6C8nSuG96irFxi0ZozXYuV9U7Gx7a0Tr0AdOrKKxh7BQ=="
-      },
       "LibGit2Sharp.NativeBinaries": {
         "type": "Transitive",
         "resolved": "2.0.324",
@@ -67,18 +61,6 @@
         "dependencies": {
           "SQLitePCLRaw.core": "2.1.14"
         }
-      }
-    },
-    "net10.0/win-x64": {
-      "LibGit2Sharp.NativeBinaries": {
-        "type": "Transitive",
-        "resolved": "2.0.324",
-        "contentHash": "5YZVGNuO9nYFQfzRQGPGY9fdpSsABwlF2jSaZ7ydxCfjvt5Krbj/eHbXkvvgAQzp4lkjvgDrlAuuI4KTmqhDlA=="
-      },
-      "SQLitePCLRaw.lib.e_sqlite3": {
-        "type": "Transitive",
-        "resolved": "2.1.14",
-        "contentHash": "h32f78UhMGzr3l2kO8t1+qp7ItqfbmyAFTLjBHqL13/kNeKOR6K6FhOQe/gOzlHnUSFAYNUt3JoVPAEjFRIB9g=="
       }
     }
   }

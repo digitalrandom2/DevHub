@@ -4,7 +4,12 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <AssemblyName>DevHub</AssemblyName>
-    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <!-- Set here, not on the command line, so that every restore matches the lock files. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <Product>Digital Random | DevHub</Product>
     <Company>Digital Random</Company>
   </PropertyGroup>

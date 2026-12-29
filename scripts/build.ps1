@@ -3,9 +3,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $out = Join-Path $root 'artifacts\app'
 
-dotnet publish (Join-Path $root 'src\DevHub.App') -c Release -r win-x64 --self-contained `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-    -p:EnableCompressionInSingleFile=true -p:DebugType=none -o $out
+dotnet publish (Join-Path $root 'src\DevHub.App') -c Release -p:DebugType=none -o $out
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # Start it once to prove that the packaged file opens.
