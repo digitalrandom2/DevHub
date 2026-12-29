@@ -63,6 +63,8 @@ public partial class MainWindow : Window
         _builder = new AppBuilder(services.Ai, services.Tools);
         _backup = new Backup(services.Library, services.Settings, services.Account);
         TabsHost.Content = _tabs = new ProjectTabs(this);
+        // In a small window the panel scrolls, so the tabs below it stay on the screen.
+        Details.SizeChanged += (_, e) => GitHubPanel.MaxHeight = Math.Max(120, e.NewSize.Height * 0.45);
         Confirm = question =>
             MessageBox.Show(this, question, "DevHub", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
         PickFolder = () => new OpenFolderDialog() is var dialog && dialog.ShowDialog(this) == true ? dialog.FolderName : null;
