@@ -18,11 +18,11 @@ A Windows app for one owner with no coding experience and a small budget. It tur
 
 ## Where things stand
 
-Version 0.2.0 completes Prompt 01, Foundation. Version 0.3.0 looks at GitHub apps and brings them in. It is in branches on top of the Foundation.
+Version 0.2.0 completes Prompt 01, Foundation. Version 0.3.0 looks at GitHub apps and brings them in. Both are on main. Version 0.4.0 tests, builds and opens GitHub apps made with .NET, and is in review.
 
 Open points:
 
-1. The owner has not yet made a full backup to a real GitHub account, or brought one back on another PC.
+1. The backup to a real GitHub account works (2026-12-29). Bringing it back on another PC has not been tried.
 2. Khmer wording was written by an AI and needs a Khmer reader.
 3. Messages from `DevHub.Core` are in English only.
 
@@ -32,7 +32,7 @@ Connect the owner's existing GitHub apps as real projects, one app first:
 
 1. Done in 0.3.0: look only. The owner chooses the branch, because the newest code may not be on main.
 2. Done in 0.3.0: bring an app in with its own Git history (`GitHubCode`). DevHub only fetches. It has no code that pushes to these repositories.
-3. Give each kind of app its own build and test commands in `CommandService`. They don't follow DevHub's `App`, `Logic` and `Checks` template.
+3. Done in 0.4.0 for .NET: `GitHubAppWork` tests and publishes a copy in the project's `build` folder. Add commands for other kinds of app to `CommandService`, one kind at a time.
 4. Change code only on a separate branch and pull request. Don't let the small local AI change large apps.
 
 After that: Claude Code as a second reviewer, automatic backup, an installer, and a small phone page to send ideas, follow progress, and approve or stop work. All work keeps running on the Windows PC. The owner agreed to this shape: the page is only a front end. The suggested design is that the PC connects outward to a private relay, so nothing on the PC is opened to the internet, and that the phone can only send a fixed set of requests. The build steps and their record already live in `DevHub.Core`. The questions asked before a real project changes are still in `MainWindow` (`MayChange`, `MayRun`), and must move to the core before a phone can answer them.

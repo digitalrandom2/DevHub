@@ -31,6 +31,8 @@ public partial class MainWindow : Window
     private bool _showArchive;
     private bool _closeWhenDone;
     private Inventory? _found;
+    private AppParts? _parts;
+    private AppBuild? _built;
 
     public Services Services { get; }
 
@@ -229,6 +231,8 @@ public partial class MainWindow : Window
         _history = null;
         _plan = null;
         _found = null;
+        _parts = null;
+        _built = null;
         _tabs.Leave();
         Services.Commands.CurrentProject = null;
         PageHost.Content = null;
@@ -251,16 +255,18 @@ public partial class MainWindow : Window
             // An app that DevHub didn't make has files but no plan.
             if (project.GitHub is not null)
             {
-                var code = GitHubCode.FolderOf(project);
-                return Task.FromResult((history, found: Directory.Exists(code) ? Inventory.Of(code) : null));
+                var (inventory, parts) = LookAt(project);
+                return Task.FromResult((history, found: inventory, parts));
             }
             var found = history.HasDraft || AppBuilder.LoadState(history.AppFolder) is not null ? null : Inventory.Of(history.AppFolder);
-            return Task.FromResult((history, found: found is { Files: > 0 } ? found : null));
+            return Task.FromResult((history, found: found is { Files: > 0 } ? found : null, parts: (AppParts?)null));
         }, opened =>
         {
             _project = project;
             _history = opened.history;
             _found = opened.found;
+            _parts = opened.parts;
+            _built = project.GitHub is null ? null : GitHubAppWork.LastBuild(project);
             Services.Commands.CurrentProject = project.Id;
             Heading.Text = project.Name;
             Idea.Clear();
@@ -563,12 +569,51 @@ public partial class MainWindow : Window
         Run(async cancel =>
         {
             var count = _library.GetNewest(project, await Services.GitHub.PlaceAsync(link.FullName, cancel), cancel);
-            return (count, found: Inventory.Of(GitHubCode.FolderOf(project)));
+            return (count, look: LookAt(project));
         }, got =>
         {
-            _found = got.found;
+            (_found, _parts) = got.look;
             result = got.count == 0 ? Texts.Get("You already have the newest code.") : Texts.Get("New changes: {0}.", got.count);
         }, finished: () => GitHubResult.Text = result);
+    }
+
+    /// <summary>What the code of a GitHub app is, and what DevHub can do with it.</summary>
+    private static (Inventory? Found, AppParts? Parts) LookAt(Project project)
+    {
+        var code = GitHubCode.FolderOf(project);
+        return Directory.Exists(code) ? (Inventory.Of(code), AppParts.Of(code)) : (null, null);
+    }
+
+    private void TestApp_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project is not { GitHub: not null } project) return;
+        GitHubResult.Text = "";
+        var progress = Progress();
+        Run(cancel => Services.GitHubApps.TestAsync(project, progress, cancel), report => GitHubResult.Text =
+            Texts.Get("Tests passed: {0}. Failed: {1}. Skipped: {2}.", report.Passed, report.Failed, report.Skipped)
+            + string.Concat(report.Problems.Take(3).Select(p => "\n✕ " + p)), longWork: true);
+    }
+
+    private void BuildApp_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project is not { GitHub: not null } project) return;
+        GitHubResult.Text = "";
+        var progress = Progress();
+        Run(cancel => Services.GitHubApps.BuildAsync(project, progress, cancel), built =>
+        {
+            _built = built;
+            GitHubResult.Text = Texts.Get("The app is built. Click Open the app to try it.");
+        }, longWork: true);
+    }
+
+    private void OpenBuilt_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project is not { GitHub: not null } project) return;
+        Run(_ =>
+        {
+            Services.GitHubApps.Open(project);
+            return Task.FromResult(true);
+        }, _ => { });
     }
 
     private void OpenGitHub_Click(object sender, RoutedEventArgs e)
@@ -595,8 +640,21 @@ public partial class MainWindow : Window
             Status.Text = archivedAt is { } since
                 ? Texts.Get("In the archive since {0}. You can look at it here. To change it, bring it back.", since.LocalDateTime.ToString("D", Texts.Culture))
                 : Texts.Get("GitHub app {0}, branch {1}.", link.FullName, link.Branch);
+            var changes = GitHubCode.Changes(GitHubCode.FolderOf(project));
+            var (canTest, canBuild) = (_parts is { Tests.Count: > 0 }, _parts?.App is not null);
+            static Visibility If(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
+            TestAppButton.Visibility = If(canTest);
+            BuildAppButton.Visibility = If(canBuild);
+            OpenBuiltButton.Visibility = LastBuild.Visibility = If(_built is not null);
+            GitHubWork.Visibility = If(canTest || canBuild || _built is not null);
+            TestAppButton.IsEnabled = BuildAppButton.IsEnabled = archivedAt is null;
+            LastBuild.Text = _built is null ? "" : Texts.Get("Last build: {0}.", _built.At.LocalDateTime.ToString("g", Texts.Culture))
+                + (_built.Version == changes.FirstOrDefault()?.Id ? "" : " " + Texts.Get("The code is newer than this build."));
+            GitHubNote.Text = _found is null ? "" : Texts.Get(canTest || canBuild
+                ? "DevHub tests and builds a copy, so your code stays as it is. It can't change the app or send it to GitHub yet."
+                : "DevHub can't test or build this kind of app yet. It can show it and get its newest code.");
             Show(GitHubPanel);
-            _tabs.Show(project, GitHubCode.Changes(GitHubCode.FolderOf(project)).Select(v => new VersionRow(v, false)).ToList(), canCheck: false);
+            _tabs.Show(project, changes.Select(v => new VersionRow(v, false)).ToList(), canCheck: false);
             return;
         }
 

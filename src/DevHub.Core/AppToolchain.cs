@@ -100,14 +100,14 @@ public partial class AppToolchain
 
     private static string ProgramIn(string folder) => Path.Combine(folder, "App", "bin", "Debug", "net10.0-windows", "MyApp.exe");
 
-    private static readonly Dictionary<string, string?> DotNetSettings = new()
+    internal static readonly Dictionary<string, string?> DotNetSettings = new()
     {
         ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
         ["DOTNET_CLI_UI_LANGUAGE"] = "en",
         ["DOTNET_NOLOGO"] = "1",
     };
 
-    private static string DotNet
+    internal static string DotNet
     {
         get
         {
@@ -130,7 +130,7 @@ public partial class AppToolchain
         }
     }
 
-    private static string Errors(string output, string folder)
+    internal static string Errors(string output, string folder)
     {
         var errors = output.Split('\n')
             .Where(line => line.Contains(": error ", StringComparison.Ordinal))

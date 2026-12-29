@@ -33,7 +33,7 @@
                     <TextBlock x:Name="CodexState" TextWrapping="Wrap" Margin="0,8,0,0" />
                     <CheckBox x:Name="CodexChoice" Content="{l:T 'Let Codex review my apps'}" Margin="0,8,0,0" Click="CodexChoice_Click" />
                     <TextBlock Text="{l:T 'It sends the description and code of each app to OpenAI, but not what you type into your apps. OpenAI may train on it unless you turn that off in ChatGPT, under Data controls.'}"
-                               FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+                               FontSize="13" TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,0" />
                 </StackPanel>
             </Border>
 

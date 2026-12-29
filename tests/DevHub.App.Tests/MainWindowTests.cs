@@ -324,6 +324,33 @@ public sealed class MainWindowTests
         Assert.Equal("New changes: 1.", Find<TextBlock>(window, "GitHubResult").Text);
         Assert.Equal(3, Find<ListBox>(window, "Versions").Items.Count);
         Screenshot(window, "18-github-app");
+        Assert.Equal(Visibility.Collapsed, Find<WrapPanel>(window, "GitHubWork").Visibility);
+
+        // A screen reader says the name of each line, not how DevHub stores it.
+        foreach (var name in new[] { "Projects", "Versions" })
+            Assert.All(Find<ListBox>(window, name).Items.Cast<object>(), line => Assert.DoesNotContain("{", line.ToString()));
+
+        // An app with tests can be tested, built and opened, and a build says when it is out of date.
+        github.AddShop();
+        Click(window, "GetNewestButton");
+        NoProblem(window);
+        Assert.Equal(Visibility.Collapsed, Find<Button>(window, "OpenBuiltButton").Visibility);
+        Click(window, "TestAppButton", () => Assert.True(Find<Button>(window, "StopButton").IsVisible));
+        NoProblem(window);
+        Assert.Equal("Tests passed: 2. Failed: 0. Skipped: 1.", Find<TextBlock>(window, "GitHubResult").Text);
+        Click(window, "BuildAppButton");
+        NoProblem(window);
+        Click(window, "OpenBuiltButton");
+        NoProblem(window);
+        Screenshot(window, "19-github-app-built");
+        github.Commit("Shop/Stock.cs", "public static class Stock { public static int Add(int a, int b) => a - b; }", "Break it");
+        Click(window, "GetNewestButton");
+        NoProblem(window);
+        Assert.Contains("The code is newer than this build.", Find<TextBlock>(window, "LastBuild").Text);
+        Click(window, "TestAppButton");
+        NoProblem(window);
+        Assert.Contains("✕ StockTests.Adds", Find<TextBlock>(window, "GitHubResult").Text);
+        Screenshot(window, "20-github-app-failed");
 
         // A command that is turned off is refused, and works again when it is on.
         Click(window, "SettingsButton");

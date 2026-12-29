@@ -7,7 +7,11 @@ namespace DevHub.Core;
 /// <param name="Real">True for an app the owner depends on. DevHub asks before each step that changes it. Others are for testing.</param>
 /// <param name="GitHub">Set when the project is one of the owner's GitHub apps. Its code is in the "repo" folder.</param>
 public sealed record Project(string Id, string Name, string Folder, DateTimeOffset CreatedAt, DateTimeOffset OpenedAt, DateTimeOffset? ArchivedAt = null, bool Imported = false, bool Real = false,
-    GitHubLink? GitHub = null);
+    GitHubLink? GitHub = null)
+{
+    /// <summary>What a screen reader says for a project in a list.</summary>
+    public override string ToString() => Name;
+}
 
 /// <summary>
 /// The list of projects. The list lives in a small database, and each project folder also carries

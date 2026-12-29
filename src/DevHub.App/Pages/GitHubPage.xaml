@@ -15,7 +15,7 @@
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <DockPanel Margin="0,3">
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding When}" Margin="12,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding When}" Margin="12,0,0,0" Opacity="0.8" />
                             <TextBlock DockPanel.Dock="Right" Text="{Binding Kind}" Margin="12,0,0,0" />
                             <TextBlock Text="{Binding Project.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
@@ -36,7 +36,7 @@
                     <TextBlock x:Name="BranchFacts" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
                     <Button x:Name="BringInButton" Style="{DynamicResource AccentButtonStyle}" Content="{l:T 'Bring this version into DevHub'}" Margin="0,12,0,0" Click="BringIn_Click" />
                     <TextBlock Text="{l:T 'This copies the code and its history to this PC. GitHub stays as it is.'}" TextWrapping="Wrap" FontSize="13" Margin="0,4,0,0"
-                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                               Opacity="0.8" />
                 </StackPanel>
             </Border>
         </StackPanel>

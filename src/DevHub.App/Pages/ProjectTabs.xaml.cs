@@ -12,10 +12,16 @@ public sealed record VersionRow(AppVersion Version, bool CanGoBack)
     public string GoBackLabel => Texts.Get("Go back to {0}, saved {1}", Version.Name, When);
     public Visibility GoBackVisibility => CanGoBack ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CurrentVisibility => Version.IsCurrent ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>What a screen reader says for this line.</summary>
+    public override string ToString() => Version.IsCurrent ? $"{Version.Name}, {When}, {Texts.Get("In use now")}" : $"{Version.Name}, {When}";
 }
 
 public sealed record FeatureRow(Feature Feature)
 {
+    /// <summary>What a screen reader says for this line.</summary>
+    public override string ToString() => $"{Text}, {Status}";
+
     public string Text => $"{Feature.Number}. {Feature.Text}";
     public string Status => Texts.Get(Feature.Status switch
     {
@@ -32,7 +38,7 @@ public sealed record FeatureRow(Feature Feature)
 /// <param name="First">True for the first step of a build.</param>
 public sealed record StepRow(ProjectTask Task, bool First)
 {
-    public string RunTitle => Texts.Get("Build started {0}", Task.StartedAt?.LocalDateTime.ToString("f", Texts.Culture) ?? "");
+    public string RunTitle => Texts.Get("Started {0}", Task.StartedAt?.LocalDateTime.ToString("f", Texts.Culture) ?? "");
     public Visibility RunVisibility => First ? Visibility.Visible : Visibility.Collapsed;
     public string Title => Texts.Get(Task.Title);
     public string Agent => Task.Agent;

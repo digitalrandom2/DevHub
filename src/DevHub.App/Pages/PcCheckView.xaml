@@ -4,7 +4,7 @@
              xmlns:l="clr-namespace:DevHub.App">
     <StackPanel>
         <TextBlock Text="{l:T 'DevHub only looks. It installs and changes nothing.'}" TextWrapping="Wrap"
-                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                   Opacity="0.8" />
         <Button x:Name="CheckButton" Content="{l:T 'Check this PC'}" Margin="0,10,0,0" Click="Check_Click" />
         <TextBlock x:Name="Step" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
         <ItemsControl x:Name="Facts" Focusable="False">
@@ -19,7 +19,7 @@
                         <TextBlock Text="{Binding State}" FontWeight="SemiBold" />
                         <StackPanel Grid.Column="1">
                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding Details}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{Binding Details}" TextWrapping="Wrap" Opacity="0.8" />
                         </StackPanel>
                         <Button Grid.Column="2" Content="{l:T 'Open page'}" Margin="12,0,0,0" VerticalAlignment="Center"
                                 Visibility="{Binding LinkVisibility}" Click="Link_Click" />

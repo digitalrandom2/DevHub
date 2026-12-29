@@ -2,12 +2,21 @@
 
 Newest first. The version is set in `Directory.Build.props`.
 
-## 0.3.0 (in development)
+## 0.4.0 (in review)
+
+- **Test the app** and **Build the app** for GitHub apps made with .NET, such as Windows apps. DevHub works on a copy in the project's `build` folder, so the app's own code stays as it is.
+- Test results are counted from the files the tests write. Failed tests are shown by name, and saved in the timeline.
+- **Open the app** opens the last build that worked. DevHub says when the code is newer than that build.
+- Both can be stopped, have a time limit of 20 minutes, and can be turned off in Settings.
+- Small explanations are darker. On the owner's screen the grey was hard to read.
+- Screen readers now say the name of each project, version and activity line, instead of how DevHub stores it.
+
+## 0.3.0
 
 - **GitHub apps** page: lists the owner's repositories and shows branches, the last change, the last automatic test and the last release. It only looks, and remembers the branch the owner works on.
 - **Bring a GitHub app into DevHub** with its own code and history, and get newer code later. DevHub sends nothing to GitHub, and never replaces changes that are only on the PC. The code is not part of the backup, because GitHub already has it.
 
-## 0.2.0 (in review)
+## 0.2.0
 
 Prompt 01: Foundation and runnable desktop application.
 

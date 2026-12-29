@@ -82,7 +82,7 @@
                     <Label Content="{l:T '_What should your app do?'}" Target="{Binding ElementName=Idea}" Padding="0,0,0,6" />
                     <TextBox x:Name="Idea" MaxLength="4000" Height="110" AcceptsReturn="True" TextWrapping="Wrap"
                              VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" />
-                    <TextBlock Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"
+                    <TextBlock Opacity="0.8" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"
                                Text="{l:T 'Example: Keep a list of goods in my shop. I add what I buy, take away what I sell, and see what is running low.'}" />
                     <Button x:Name="PlanButton" Style="{DynamicResource AccentButtonStyle}" Content="{l:T 'Make a plan'}" Margin="0,10,0,0"
                             HorizontalAlignment="Left" Click="Plan_Click" />
@@ -115,7 +115,7 @@
                 <StackPanel x:Name="WorkPanel" DockPanel.Dock="Top" Margin="0,0,0,20">
                     <ProgressBar IsIndeterminate="True" Height="6" AutomationProperties.Name="{l:T 'Working'}" />
                     <ItemsControl x:Name="Steps" Focusable="False" Margin="0,10,0,0" />
-                    <TextBlock x:Name="Elapsed" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,6,0,0" />
+                    <TextBlock x:Name="Elapsed" Opacity="0.8" Margin="0,6,0,0" />
                     <Button x:Name="StopButton" Content="{l:T 'Stop'}" Margin="0,12,0,0" HorizontalAlignment="Left" Click="Stop_Click" />
                 </StackPanel>
 
@@ -144,9 +144,15 @@
                         <Button x:Name="GetNewestButton" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,10,0" Click="GetNewest_Click" />
                         <Button x:Name="OpenGitHubButton" Content="{l:T 'Open on GitHub'}" Click="OpenGitHub_Click" />
                     </WrapPanel>
+                    <WrapPanel x:Name="GitHubWork" Margin="0,10,0,0">
+                        <Button x:Name="TestAppButton" Content="{l:T 'Test the app'}" Margin="0,0,10,0" Click="TestApp_Click" />
+                        <Button x:Name="BuildAppButton" Content="{l:T 'Build the app'}" Margin="0,0,10,0" Click="BuildApp_Click" />
+                        <Button x:Name="OpenBuiltButton" Content="{l:T 'Open the app'}" Click="OpenBuilt_Click" />
+                    </WrapPanel>
+                    <TextBlock x:Name="LastBuild" TextWrapping="Wrap" Margin="0,8,0,0" />
                     <TextBlock x:Name="GitHubResult" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
-                    <TextBlock Text="{l:T 'DevHub can show this app and get its newest code. It can\'t build, change or send it yet.'}" TextWrapping="Wrap" Margin="0,8,0,0"
-                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <TextBlock x:Name="GitHubNote" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Opacity="0.8" />
                 </StackPanel>
 
                 <StackPanel x:Name="AppPanel" DockPanel.Dock="Top" Margin="0,0,0,20">

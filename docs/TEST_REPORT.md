@@ -4,6 +4,7 @@ Version 0.2.0. Automatic tests run on GitHub's Windows computers for every pull 
 
 | Commit | Where | Result |
 | --- | --- | --- |
+| `add686a` (0.3.0, main) | Windows, GitHub Actions | 116 core tests and 3 window tests passed, and `DevHub.exe` opened |
 | `c63e3e5` (0.3.0, looking at GitHub apps) | Windows, GitHub Actions | 112 core tests and 3 window tests passed, and `DevHub.exe` opened |
 | `e0e2f94` | Windows, GitHub Actions | 110 core tests and 3 window tests passed. `compile.bat` made `DevHub.exe`, which opened |
 
@@ -24,11 +25,15 @@ The window tests visit the pages in English with light colors, and in Khmer with
 | Cancel a long command | A check that waits 5 minutes is stopped within seconds, and the log says so | Passed |
 | Logs | The tests read the log of finished, refused and stopped commands. Passwords are removed | Passed |
 
+## Tried by the owner
+
+On 2026-12-29, on the owner's Windows 11 PC: a backup of two projects to a real private repository, the first start of 0.3.0 with the settings and projects of 0.1, and bringing in one real GitHub app.
+
 ## Not covered
 
-- The GitHub apps page and bringing an app in (0.3.0) were tested with made-up repositories, not with the owner's account.
+- Testing and building a GitHub app (0.4.0) was tried with a small made-up app, not with a real one.
 - The free AI and Codex answer from a script in these tests. They were tried for real with version 0.1 on the owner's PC, not with 0.2.
 - Khmer wording was not checked by a person who reads Khmer.
 - The pictures were checked by the tests, not looked at by a person.
 - Windows 10, screen readers and high contrast colors were not tried.
-- The upgrade was tested on a small copy of a 0.1 database, not on the owner's own.
+- Bringing a backup back on another PC was tried with a folder in place of GitHub only.
