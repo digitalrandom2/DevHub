@@ -236,7 +236,7 @@ public sealed class MainWindowTests
         Click(window, "CheckButton");
         NoProblem(window);
         var facts = Find<ItemsControl>(window, "Facts").Items.Cast<FactRow>().ToDictionary(f => f.Fact.Id, f => f.Fact);
-        Assert.Equal(10, facts.Count);
+        Assert.Equal(11, facts.Count);
         foreach (var id in new[] { "windows", "cpu", "memory", "passwords", "sdk", "git" }) Assert.True(facts[id].State == FactState.Good, $"{id}: {facts[id].Found}");
         Screenshot(window, "10-first-start");
         var other = Path.Combine(temp, "my apps");
