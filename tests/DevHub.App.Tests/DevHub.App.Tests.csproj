@@ -13,5 +13,6 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="../DevHub.Core.Tests/ScriptedAi.cs" />
+    <Compile Include="../DevHub.Core.Tests/FolderAccount.cs" />
   </ItemGroup>
 </Project>

@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private readonly AppBuilder _builder;
     private readonly IReviewEngine _codex;
     private readonly Settings _settings;
+    private readonly Backup _backup;
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Stopwatch _elapsed = new();
     private Project? _project;
@@ -44,7 +45,7 @@ public partial class MainWindow : Window
     /// <summary>True while DevHub is doing something.</summary>
     public bool IsWorking => _work is not null;
 
-    public MainWindow(ProjectLibrary library, IAiEngine ai, AppToolchain tools, IReviewEngine codex, Settings settings)
+    public MainWindow(ProjectLibrary library, IAiEngine ai, AppToolchain tools, IReviewEngine codex, Settings settings, IBackupAccount account)
     {
         InitializeComponent();
         _library = library;
@@ -52,6 +53,7 @@ public partial class MainWindow : Window
         _builder = new AppBuilder(ai, tools);
         _codex = codex;
         _settings = settings;
+        _backup = new Backup(library, settings, account);
         CodexChoice.IsChecked = settings.UseCodex;
         Confirm = question =>
             MessageBox.Show(this, question, "DevHub", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
@@ -114,12 +116,59 @@ public partial class MainWindow : Window
         });
     }
 
+    private void Backup_Click(object sender, RoutedEventArgs e)
+    {
+        CloseTrial();
+        CloseProject();
+        _refreshing = true;
+        Projects.SelectedItem = null; // so that the same project can be opened again
+        _refreshing = false;
+        Welcome.Visibility = Notice.Visibility = Visibility.Collapsed;
+        BackupResult.Text = "";
+        ShowLastBackup();
+        BackupPanel.Visibility = Visibility.Visible;
+    }
+
+    private void BackUpNow_Click(object sender, RoutedEventArgs e) =>
+        CopyProjects(_backup.BackUpAsync, "Backed up", "Nothing to back up yet. Create a project first.");
+
+    private void BringBack_Click(object sender, RoutedEventArgs e) =>
+        CopyProjects(_backup.BringBackAsync, "Brought back", "Everything in your backup is already on this PC.");
+
+    private void CopyProjects(Func<IProgress<string>, CancellationToken, Task<BackupReport>> copy, string done, string nothing)
+    {
+        if (IsWorking) return;
+        BackupResult.Text = "";
+        BackupChoices.Visibility = Visibility.Collapsed;
+        BackupWork.Visibility = Visibility.Visible;
+        BackupStep.Text = "";
+        var progress = new Progress<string>(step => BackupStep.Text = step);
+        Run(cancel => copy(progress, cancel), report =>
+        {
+            BackupResult.Text = (report.Done == 0 && report.Problems.Count == 0 ? nothing
+                : $"{done} {report.Done} {(report.Done == 1 ? "project" : "projects")}. Your private copy is github.com/{report.Place}.")
+                + string.Concat(report.Problems.Select(p => $"\n\n{p}"));
+        }, finished: () =>
+        {
+            // Also after Stop or a problem, because some projects may already have arrived.
+            BackupChoices.Visibility = Visibility.Visible;
+            BackupWork.Visibility = Visibility.Collapsed;
+            ShowLastBackup();
+            ShowProjects(null);
+            Welcome.Visibility = Visibility.Collapsed;
+        });
+    }
+
+    private void ShowLastBackup() => LastBackup.Text = _backup.LastBackup is { } date
+        ? $"Last full backup: {date.LocalDateTime:f}"
+        : "Nothing is backed up from this PC yet.";
+
     private void CloseProject()
     {
         _project = null;
         _history = null;
         _plan = null;
-        Details.Visibility = Visibility.Collapsed;
+        Details.Visibility = BackupPanel.Visibility = Visibility.Collapsed;
     }
 
     private void Projects_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -295,7 +344,7 @@ public partial class MainWindow : Window
     private Progress<string> Progress() => new(step => Steps.Items.Add(new TextBlock { Text = step, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) }));
 
     /// <summary>Runs work off the screen's thread, so the window never freezes, and explains any problem.</summary>
-    private async void Run<T>(Func<CancellationToken, Task<T>> work, Action<T> done, bool longWork = false)
+    private async void Run<T>(Func<CancellationToken, Task<T>> work, Action<T> done, bool longWork = false, Action? finished = null)
     {
         if (_work is not null) return;
         using var cancel = _work = new CancellationTokenSource();
@@ -336,6 +385,7 @@ public partial class MainWindow : Window
             _clock.Stop();
             _work = null;
             Sidebar.IsEnabled = Details.IsEnabled = Versions.IsEnabled = true;
+            finished?.Invoke();
         }
 
         if (_closeWhenDone) Close();

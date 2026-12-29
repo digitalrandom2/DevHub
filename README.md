@@ -15,6 +15,8 @@ DevHub will let someone who has never written code turn an idea, in English or K
 | Codex as an optional reviewer, using your ChatGPT plan | Built |
 | Claude Code as a backup reviewer | Not started |
 | Beginner questions and Khmer screens | Not started |
+| Private backup to GitHub, and bringing everything back on a new PC | Built. Still to be tried with a real account |
+| Managing existing GitHub projects | Not started |
 | Setup, sharing and installer | Not started |
 
 You describe an app, DevHub shows a plan, and after you agree the AI on your own PC writes the app. DevHub builds it, checks it and keeps every version.
@@ -30,7 +32,7 @@ You need two free programs:
 2. Under **Artifacts**, download **DevHub-windows** and unzip it.
 3. Open `DevHub.exe`. Windows may warn you, because the app is not signed.
 
-Your projects are saved in the `DevHub Projects` folder in your user folder. To back them up, copy that whole folder.
+Your projects are saved in the `DevHub Projects` folder in your user folder. **Back up or move to a new PC** copies them to a private repository named `DevHub-Backup` in your GitHub account. It needs [Git for Windows](https://git-scm.com/download/win) for the sign-in.
 
 ## For developers
 

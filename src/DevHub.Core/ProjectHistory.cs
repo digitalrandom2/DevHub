@@ -1,4 +1,5 @@
 using LibGit2Sharp;
+using LibGit2Sharp.Handlers;
 
 namespace DevHub.Core;
 
@@ -21,6 +22,9 @@ public sealed class ProjectHistory
 {
     private const string Branch = "refs/heads/main";
     private const string Changing = "changing";
+
+    // The last backup of everything that is not a version: the project's details, the app's data and any draft.
+    private const string BackupBranch = "refs/devhub/backup";
 
     private readonly string _history;
     private readonly string _marker;
@@ -182,6 +186,79 @@ public sealed class ProjectHistory
     }
 
     /// <summary>
+    /// Sends every version, the app's data and any unfinished change to the owner's private repository.
+    /// Each project has two branches there. Both only ever grow, so an older backup is never lost.
+    /// </summary>
+    internal void BackUp(string id, BackupPlace place, CancellationToken cancel)
+    {
+        using var _ = Lock();
+        using var repo = new Repository(_history);
+        Guard(() =>
+        {
+            var definition = new TreeDefinition();
+            AddFiles(repo, definition, _root, ["project.json"], "");
+            AddFiles(repo, definition, DataFolder, SafeFiles.ListFiles(DataFolder), "data/");
+            if (HasDraft) AddFiles(repo, definition, DraftFolder, SafeFiles.ListFiles(DraftFolder), "draft/");
+            var tree = repo.ObjectDatabase.CreateTree(definition);
+            var last = repo.Refs[BackupBranch]?.ResolveToDirectReference().Target as Commit;
+            if (last?.Tree.Sha == tree.Sha) return;
+            var who = new Signature("DevHub", "devhub@localhost", DateTimeOffset.Now);
+            repo.Refs.Add(BackupBranch, repo.ObjectDatabase.CreateCommit(who, who, "Backup", tree, last is null ? [] : [last], false).Id, allowOverwrite: true);
+        });
+
+        string? refused = null;
+        try
+        {
+            repo.Network.Push(RemoteFor(repo, place),
+                [$"{Branch}:{BackupPlace.VersionsBranch(id)}", $"{BackupBranch}:{BackupPlace.ContentsBranch(id)}"],
+                new PushOptions
+                {
+                    CredentialsProvider = place.Credentials,
+                    OnPushTransferProgress = (_, _, _) => !cancel.IsCancellationRequested,
+                    OnPushStatusError = error => refused = error.Message,
+                });
+        }
+        catch (NonFastForwardException e)
+        {
+            throw new DevHubException(
+                "This project was also changed on another PC, so its backup was left as it is.",
+                "Both copies are safe. Keep working on the PC that has the newest one.", inner: e);
+        }
+        if (refused is not null) throw new DevHubException($"GitHub refused the backup: {refused}", "Try again later.");
+    }
+
+    /// <summary>Fetches a project from the owner's private repository into an empty folder.</summary>
+    internal static void BringBack(string root, string id, BackupPlace place, CancellationToken cancel)
+    {
+        var history = new ProjectHistory(root);
+        Repository.Init(history._history, isBare: true);
+        using var repo = new Repository(history._history);
+        var remote = RemoteFor(repo, place);
+        Commands.Fetch(repo, remote.Name,
+            [$"{BackupPlace.VersionsBranch(id)}:{Branch}", $"{BackupPlace.ContentsBranch(id)}:{BackupBranch}"],
+            new FetchOptions
+            {
+                CredentialsProvider = place.Credentials,
+                TagFetchMode = TagFetchMode.None,
+                OnTransferProgress = _ => !cancel.IsCancellationRequested,
+            }, null);
+
+        _ = Head(repo);
+        if (repo.Refs[BackupBranch]?.ResolveToDirectReference().Target is not Commit contents)
+            throw new DevHubException("This project's backup is not complete.", "Back it up again on the PC that has it.");
+        WriteFiles(contents.Tree, root, keep: true);
+        Directory.CreateDirectory(history.DataFolder);
+    }
+
+    private static Remote RemoteFor(Repository repo, BackupPlace place)
+    {
+        const string name = "backup";
+        if (repo.Network.Remotes[name] is not { } remote) return repo.Network.Remotes.Add(name, place.Url);
+        if (remote.Url != place.Url) repo.Network.Remotes.Update(name, r => r.Url = place.Url);
+        return repo.Network.Remotes[name];
+    }
+
+    /// <summary>
     /// Swaps the app folder and then records the version. The marker says "changing" in between, so
     /// after a crash <see cref="Recover"/> rebuilds the app folder from whatever history says is current.
     /// </summary>
@@ -284,20 +361,29 @@ public sealed class ProjectHistory
     private static Tree ReadFiles(Repository repo, string folder)
     {
         var definition = new TreeDefinition();
-        foreach (var path in SafeFiles.ListFiles(folder))
-        {
-            using var stream = File.OpenRead(Path.Combine(folder, path));
-            definition.Add(path, repo.ObjectDatabase.CreateBlob(stream), Mode.NonExecutableFile);
-        }
+        AddFiles(repo, definition, folder, SafeFiles.ListFiles(folder), "");
         return repo.ObjectDatabase.CreateTree(definition);
     }
 
-    private static void WriteFiles(Tree tree, string folder)
+    private static void AddFiles(Repository repo, TreeDefinition definition, string folder, IEnumerable<string> paths, string prefix)
     {
-        SafeFiles.DeleteFolder(folder);
+        foreach (var path in paths)
+        {
+            using var stream = File.OpenRead(Path.Combine(folder, path));
+            definition.Add(prefix + path, repo.ObjectDatabase.CreateBlob(stream), Mode.NonExecutableFile);
+        }
+    }
+
+    /// <param name="keep">Adds to the folder instead of replacing it.</param>
+    private static void WriteFiles(Tree tree, string folder, bool keep = false)
+    {
+        if (!keep) SafeFiles.DeleteFolder(folder);
         Directory.CreateDirectory(folder);
         foreach (var entry in tree)
         {
+            // A backup comes from outside this PC, so never let a name point out of the folder.
+            if (entry.Name is "." or ".." || entry.Name.AsSpan().ContainsAny("/\\:"))
+                throw new DevHubException("A file name in this project isn't allowed on Windows.", "Restore the project folder from another backup.");
             var path = Path.Combine(folder, entry.Name);
             if (entry.Target is Tree child)
             {

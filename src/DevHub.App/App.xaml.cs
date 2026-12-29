@@ -15,7 +15,7 @@ public partial class App : Application
         try
         {
             new MainWindow(new ProjectLibrary(settings, projects), new LocalAiEngine(), new AppToolchain(),
-                new CodexEngine(), new Settings(Path.Combine(settings, "settings.json"))).Show();
+                new CodexEngine(), new Settings(Path.Combine(settings, "settings.json")), new GitHubAccount()).Show();
         }
         catch (Exception problem)
         {

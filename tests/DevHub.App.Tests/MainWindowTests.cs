@@ -42,9 +42,10 @@ public sealed class MainWindowTests
         var codex = new ScriptedAi(
             """{"faults": ["The title is unclear"]}""", StockApp.Window(title: "Clear title"),
             """{"faults": []}""");
+        var account = new FolderAccount(Path.Combine(temp, "github"));
         var settings = new Settings(Path.Combine(temp, "settings.json"));
 
-        var window = new MainWindow(Library(), ai, new AppToolchain(), codex, settings) { Confirm = _ => true };
+        var window = new MainWindow(Library(), ai, new AppToolchain(), codex, settings, account) { Confirm = _ => true };
         window.Show();
         Settle(window);
 
@@ -110,7 +111,7 @@ public sealed class MainWindowTests
         window.Close();
 
         // A new window shows the same project and versions.
-        var again = new MainWindow(Library(), ai, new AppToolchain(), codex, settings);
+        var again = new MainWindow(Library(), ai, new AppToolchain(), codex, settings, account);
         again.Show();
         Settle(again);
         Assert.Equal(4, Find<ListBox>(again, "Versions").Items.Count);
@@ -134,7 +135,36 @@ public sealed class MainWindowTests
         Assert.Equal(project.Name, Find<TextBlock>(again, "Heading").Text);
         Assert.True(Find<Button>(again, "ChangeButton").IsVisible);
         Assert.Equal(4, Find<ListBox>(again, "Versions").Items.Count);
+
+        // Back up, then bring everything back on a "new PC" with its own empty DevHub.
+        Click(again, "BackupButton");
+        Click(again, "BackUpNowButton");
+        NoProblem(again);
+        Assert.StartsWith("Backed up 1 project.", Find<TextBlock>(again, "BackupResult").Text);
+        Assert.StartsWith("Last full backup", Find<TextBlock>(again, "LastBackup").Text);
+        Screenshot(again, "8-backup");
         again.Close();
+
+        var newPc = Path.Combine(temp, "new-pc");
+        var moved = new MainWindow(new ProjectLibrary(Path.Combine(newPc, "settings"), Path.Combine(newPc, "projects")), ai, new AppToolchain(),
+            codex, new Settings(Path.Combine(newPc, "settings.json")), account);
+        moved.Show();
+        Settle(moved);
+        Click(moved, "BackupButton");
+        Click(moved, "BringBackButton");
+        NoProblem(moved);
+        Assert.StartsWith("Brought back 1 project.", Find<TextBlock>(moved, "BackupResult").Text);
+        Find<ListBox>(moved, "Projects").SelectedIndex = 0;
+        Settle(moved);
+        Assert.Equal(project.Name, Find<TextBlock>(moved, "Heading").Text);
+        Assert.Equal(Visibility.Collapsed, Find<StackPanel>(moved, "BackupPanel").Visibility);
+        Assert.Equal(4, Find<ListBox>(moved, "Versions").Items.Count);
+        // The app was not part of the backup's build files, so opening it builds it again.
+        Click(moved, "OpenButton");
+        NoProblem(moved);
+        foreach (var opened in System.Diagnostics.Process.GetProcessesByName("MyApp").Where(p => p.MainModule!.FileName.StartsWith(newPc, StringComparison.OrdinalIgnoreCase)))
+            opened.Kill();
+        moved.Close();
     }
 
     private static void NoProblem(MainWindow window) =>
