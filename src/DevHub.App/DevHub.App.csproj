@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>DevHub</AssemblyName>
+    <!-- Set here, not on the command line, so that every restore matches the lock files. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- The analyzer adds a package whose version follows the SDK, which would break the lock file at each SDK update. -->
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <Product>Digital Random | DevHub</Product>
+    <Company>Digital Random</Company>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DevHub.Core/DevHub.Core.csproj" />
+  </ItemGroup>
+</Project>
