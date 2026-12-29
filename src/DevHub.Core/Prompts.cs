@@ -56,6 +56,8 @@ internal static class Prompts
         - Keep every public name, parameter and type exactly as it is, because the checks use them. You may add new ones.
         - Load saved data in the constructor, and call Storage.Save after every change.
         - Data that is saved must be in public properties with get and set, or in records.
+        - Never delete or skip saved data unless the owner's idea asks for it. To show only today, filter what is shown and keep the rest.
+        - Look up today's date each time it is needed, because the app can stay open past midnight.
         - Refuse wrong input, such as an empty name or a negative amount, with throw new ArgumentException("a clear sentence in the owner's language").
         """;
 
