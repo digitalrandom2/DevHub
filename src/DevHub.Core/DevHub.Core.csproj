@@ -9,7 +9,10 @@
   </ItemGroup>
   <ItemGroup>
     <!-- The starting point of every app that DevHub makes. It is copied, not compiled here. -->
-    <Compile Remove="Template/**" />
+    <Compile Remove="Template/**;Sample/**" />
+    <!-- A small finished app for trying DevHub without an AI. It uses the same template. -->
+    <EmbeddedResource Include="Sample/**" LogicalName="Sample/$([System.String]::Copy('%(RecursiveDir)').Replace('\','/'))%(Filename)%(Extension)"
+                      Exclude="Sample/**/bin/**;Sample/**/obj/**" />
     <EmbeddedResource Include="Template/**" LogicalName="Template/$([System.String]::Copy('%(RecursiveDir)').Replace('\\','/'))%(Filename)%(Extension)"
                       Exclude="Template/**/bin/**;Template/**/obj/**" />
   </ItemGroup>

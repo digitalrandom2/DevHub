@@ -81,7 +81,7 @@ public sealed class MainWindowTests
         Click(window, "BuildButton", () => Screenshot(window, "4-building"));
         NoProblem(window);
         Assert.Contains("All 3 checks passed", Find<TextBlock>(window, "Proof").Text);
-        Assert.Contains("fixed:\n- The title is unclear", Find<TextBlock>(window, "Proof").Text);
+        Assert.Contains("fixed them:\n- The title is unclear", Find<TextBlock>(window, "Proof").Text);
         Screenshot(window, "5-ready");
 
         // Trying opens the real app. Keeping closes it first.

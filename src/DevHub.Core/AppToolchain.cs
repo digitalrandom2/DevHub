@@ -13,7 +13,10 @@ public sealed record CheckResult(int Promise, string Name, bool Passed, string P
 /// <summary>Builds and runs the apps that DevHub makes, using the .NET SDK on this PC. The AI never runs commands.</summary>
 public partial class AppToolchain
 {
-    private static readonly TimeSpan BuildLimit = TimeSpan.FromMinutes(5);
+    private static readonly CommandService Unlogged = new();
+
+    /// <summary>Every program runs through this, which checks and logs it.</summary>
+    public CommandService Commands { get; init; } = Unlogged;
 
     /// <summary>How long a finished app's checks, or its first opening, may take.</summary>
     public TimeSpan RunLimit { get; init; } = TimeSpan.FromMinutes(1);
@@ -22,7 +25,7 @@ public partial class AppToolchain
     public async Task EnsureReadyAsync(CancellationToken cancel)
     {
         var (exit, output) = (-1, "");
-        try { (exit, output) = await Programs.RunAsync(DotNet, ["--list-sdks"], Path.GetTempPath(), RunLimit, DotNetSettings, cancel); }
+        try { (exit, output) = await RunAsync(CommandService.CheckBuilder, DotNet, ["--list-sdks"], Path.GetTempPath(), DotNetSettings, RunLimit, cancel); }
         catch (System.ComponentModel.Win32Exception) { }
         if (exit != 0 || !output.Split('\n').Any(line => line.StartsWith("10.", StringComparison.Ordinal)))
         {
@@ -42,7 +45,7 @@ public partial class AppToolchain
         var program = Path.Combine(folder, "Checks", "bin", "Debug", "net10.0", "Checks.dll");
         try
         {
-            var (_, output) = await Programs.RunAsync(DotNet, [program], folder, RunLimit, DotNetSettings, cancel);
+            var (_, output) = await RunAsync(CommandService.RunChecks, DotNet, [program], folder, DotNetSettings, RunLimit, cancel);
             var results = new List<CheckResult>();
             foreach (var line in output.Split('\n'))
             {
@@ -66,8 +69,8 @@ public partial class AppToolchain
         var data = Directory.CreateTempSubdirectory("devhub-open-").FullName;
         try
         {
-            var (exit, output) = await Programs.RunAsync(ProgramIn(folder), [], folder, RunLimit,
-                new Dictionary<string, string?> { ["DEVHUB_OPEN_ONCE"] = "1", ["DEVHUB_DATA"] = data }, cancel);
+            var (exit, output) = await RunAsync(CommandService.OpenApp, ProgramIn(folder), [], folder,
+                new Dictionary<string, string?> { ["DEVHUB_OPEN_ONCE"] = "1", ["DEVHUB_DATA"] = data }, RunLimit, cancel);
             return new StepResult(exit == 0, exit == 0 ? "" : "The window did not open:\n" + Shorten(output));
         }
         catch (TimeoutException)
@@ -83,10 +86,15 @@ public partial class AppToolchain
     /// <summary>Opens the app for the owner.</summary>
     public virtual Process Open(string folder, string dataFolder)
     {
+        Commands.Approve(new(CommandService.OpenApp, ProgramIn(folder), [], folder, folder));
         var start = new ProcessStartInfo(ProgramIn(folder)) { UseShellExecute = false, WorkingDirectory = folder };
         start.Environment["DEVHUB_DATA"] = dataFolder;
         return Process.Start(start)!;
     }
+
+    private Task<(int Exit, string Output)> RunAsync(AllowedCommand command, string program, IReadOnlyList<string> arguments, string folder,
+        IReadOnlyDictionary<string, string?> environment, TimeSpan? limit, CancellationToken cancel) =>
+        Commands.RunAsync(new(command, program, arguments, folder, folder, Environment: environment, Limit: limit), cancel);
 
     public static bool IsBuilt(string folder) => File.Exists(ProgramIn(folder));
 
@@ -108,14 +116,12 @@ public partial class AppToolchain
         }
     }
 
-    private static async Task<StepResult> BuildAsync(string folder, string project, CancellationToken cancel)
+    private async Task<StepResult> BuildAsync(string folder, string project, CancellationToken cancel)
     {
         try
         {
             // No background build processes: they would keep files in use after the build.
-            var (exit, output) = await Programs.RunAsync(DotNet,
-                ["build", project, "-nologo", "-v:q", "-nodeReuse:false", "-p:UseSharedCompilation=false", "-clp:NoSummary"],
-                folder, BuildLimit, DotNetSettings, cancel);
+            var (exit, output) = await RunAsync(CommandService.Build, DotNet, ["build", project, .. CommandService.BuildOptions], folder, DotNetSettings, null, cancel);
             return new StepResult(exit == 0, exit == 0 ? "" : Errors(output, folder));
         }
         catch (TimeoutException)

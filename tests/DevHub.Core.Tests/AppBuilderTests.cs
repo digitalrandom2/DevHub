@@ -178,7 +178,7 @@ public sealed class ReviewFixTests : ReviewTestBase
     public async Task A_fault_is_fixed_only_by_a_version_that_still_passes_its_checks()
     {
         var report = await BuildAndReview("""{"faults": ["The title is wrong"]}""", StockApp.Logic(sell: "+"), StockApp.Logic() + StockApp.Window(title: "Fixed"));
-        Assert.Contains("fixed:\n- The title is wrong", report.Review);
+        Assert.Contains("fixed them:\n- The title is wrong", report.Review);
         Assert.Contains("Fixed", Read("App/MainWindow.xaml"));
         Assert.Contains("CountOf(name) - count", Read("Logic/AppLogic.cs"));
         Assert.True(AppToolchain.IsBuilt(_draft) || !OperatingSystem.IsWindows());

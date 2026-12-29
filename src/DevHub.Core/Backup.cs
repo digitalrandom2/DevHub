@@ -50,8 +50,9 @@ public sealed class Backup(ProjectLibrary library, Settings settings, IBackupAcc
     {
         progress?.Report("Signing in to GitHub. If a sign-in window opens, follow its steps.");
         var place = (await account.FindAsync(create: true, cancel))!;
-        var report = Each(library.All(), p => p.Name, "Backing up", p => ProjectHistory.Open(p.Folder).BackUp(p.Id, place, cancel), place, progress, cancel);
+        var report = Each(library.All(), p => p.Name, "Backing up", p => library.BackUp(p, place, cancel), place, progress, cancel);
         if (report.Problems.Count == 0) settings.LastBackup = DateTimeOffset.Now;
+        library.Memory.Log(report.Problems.Count == 0 ? EventLevel.Info : EventLevel.Warning, "Backup", $"Backed up {report.Done} projects to {report.Place}{string.Concat(report.Problems.Select(p => $"\n{p}"))}");
         return report;
     }
 
