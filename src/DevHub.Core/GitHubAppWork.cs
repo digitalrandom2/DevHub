@@ -1,0 +1,212 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Xml;
+using System.Xml.Linq;
+
+namespace DevHub.Core;
+
+/// <summary>What DevHub can work with in the code of a GitHub app, found by reading its .NET project files.</summary>
+/// <param name="App">The project that makes the app, or null.</param>
+/// <param name="Tests">The projects that test it.</param>
+public sealed record AppParts(string? App, IReadOnlyList<string> Tests)
+{
+    public static AppParts Of(string folder)
+    {
+        var (apps, tests) = (new List<(string Path, bool Window)>(), new List<string>());
+        foreach (var path in SafeFiles.ListFiles(folder).Where(p => p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal))
+        {
+            XElement root;
+            try
+            {
+                using var reader = XmlReader.Create(Path.Combine(folder, path));
+                root = XElement.Load(reader);
+            }
+            catch (XmlException) { continue; }
+            if (root.Attribute("Sdk")?.Value.StartsWith("Microsoft.NET.Sdk", StringComparison.OrdinalIgnoreCase) != true) continue;
+            string? Setting(string name) => root.Descendants().LastOrDefault(e => e.Name.LocalName == name)?.Value.Trim();
+            var uses = root.Descendants().Where(e => e.Name.LocalName == "PackageReference").Select(e => e.Attribute("Include")?.Value);
+            if (uses.Contains("Microsoft.NET.Test.Sdk", StringComparer.OrdinalIgnoreCase) || "true".Equals(Setting("IsTestProject"), StringComparison.OrdinalIgnoreCase)) tests.Add(path);
+            else if (Setting("OutputType")?.ToLowerInvariant() is ("winexe" or "exe") and var type) apps.Add((path, type == "winexe"));
+        }
+        // An app with a window comes before a tool, and a project near the top before one deep inside.
+        return new AppParts(apps.OrderByDescending(a => a.Window).ThenBy(a => a.Path.Count(c => c == '/')).Select(a => a.Path).FirstOrDefault(), tests);
+    }
+}
+
+/// <param name="Problems">The first tests that failed, with what they said.</param>
+public sealed record TestReport(int Passed, int Failed, int Skipped, IReadOnlyList<string> Problems);
+
+/// <param name="Program">The file to open, inside the project's "build/app" folder.</param>
+/// <param name="Version">The saved change it was built from.</param>
+public sealed record AppBuild(string Program, string Version, DateTimeOffset At);
+
+/// <summary>
+/// Tests and builds the owner's GitHub apps. All work happens on a copy in the project's "build" folder,
+/// so the app's own repository stays exactly as it was.
+/// </summary>
+public class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
+{
+    public const string FolderName = "build";
+    private const string BuildFile = "build.json";
+
+    private static string Root(Project project) => Path.Combine(project.Folder, FolderName);
+
+    /// <summary>Runs every test project of the app. Failed tests are a result, not an error.</summary>
+    public Task<TestReport> TestAsync(Project project, IProgress<string>? progress, CancellationToken cancel) => RecordAsync(project, "Run the app's own tests", async () =>
+    {
+        var (code, parts) = await PrepareAsync(project, progress, cancel);
+        if (parts.Tests.Count == 0) throw new DevHubException("This app has no tests that DevHub can run.", "DevHub can run the tests of .NET apps.");
+        progress?.Report("Running the app's own tests");
+        var results = Path.Combine(Root(project), "results");
+        SafeFiles.DeleteFolder(results);
+        foreach (var test in parts.Tests)
+        {
+            var before = Results(results).Count();
+            var (exit, output) = await RunAsync(project, CommandService.TestGitHubApp, ["test", test, .. CommandService.TestOptions], code, cancel);
+            if (exit != 0 && Results(results).Count() == before) throw Broken("The app's tests couldn't be started.", output, code);
+        }
+        var report = Read(Results(results));
+        if (report.Passed + report.Failed == 0) throw new DevHubException("No test ran.", "The app's test project has no tests in it, or all of them are skipped.");
+        memory.AddEvidence(project.Id, "The app's own tests", report.Failed == 0, string.Join('\n', report.Problems));
+        return report;
+    }, report => report.Failed == 0 ? null : $"{report.Failed} tests failed.\n{string.Join('\n', report.Problems)}");
+
+    /// <summary>Builds the app the way it is given to other people. An earlier build is replaced only when this one works.</summary>
+    public Task<AppBuild> BuildAsync(Project project, IProgress<string>? progress, CancellationToken cancel) => RecordAsync(project, "Build the app", async () =>
+    {
+        var (code, parts) = await PrepareAsync(project, progress, cancel);
+        if (parts.App is null) throw new DevHubException("DevHub didn't find an app to build here.", "DevHub can build .NET apps for Windows.");
+        progress?.Report("Building the app");
+        var (made, app) = (Path.Combine(Root(project), "new"), Path.Combine(Root(project), "app"));
+        SafeFiles.DeleteFolder(made);
+        var (exit, output) = await RunAsync(project, CommandService.BuildGitHubApp, ["publish", parts.App, .. CommandService.PublishOptions], code, cancel);
+        if (exit != 0) throw Broken("The app couldn't be built.", output, code);
+        var version = GitHubCode.Changes(GitHubCode.FolderOf(project), 1).Select(v => v.Id).FirstOrDefault() ?? "";
+        var build = new AppBuild(ProgramIn(made, parts.App), version, DateTimeOffset.UtcNow);
+        cancel.ThrowIfCancellationRequested();
+        SafeFiles.DeleteFolder(app);
+        Directory.Move(made, app);
+        SafeFiles.WriteAllTextAtomic(Path.Combine(Root(project), BuildFile), JsonSerializer.Serialize(build));
+        memory.AddArtifact(project.Id, "app", Path.Combine(app, build.Program));
+        return build;
+    });
+
+    /// <summary>The last build that worked, or null.</summary>
+    public static AppBuild? LastBuild(Project project)
+    {
+        try
+        {
+            var build = JsonSerializer.Deserialize<AppBuild>(File.ReadAllText(Path.Combine(Root(project), BuildFile)));
+            return build?.Program is not null && File.Exists(Path.Combine(Root(project), "app", build.Program)) ? build : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
+    /// <summary>Opens the last build for the owner. Windows asks first when the app needs administrator rights.</summary>
+    public virtual void Open(Project project)
+    {
+        var folder = Path.Combine(Root(project), "app");
+        var program = Path.Combine(folder, LastBuild(project)?.Program ?? throw new DevHubException("The app is not built yet.", "Click Build the app first."));
+        tools.Commands.Approve(new(CommandService.OpenApp, program, [], folder, folder, project.Id));
+        try { Process.Start(new ProcessStartInfo(program) { UseShellExecute = true, WorkingDirectory = folder })?.Dispose(); }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            throw new DevHubException("Windows didn't open the app.", "If Windows asked for permission, choose Yes next time.", inner: e);
+        }
+    }
+
+    private async Task<(string Code, AppParts Parts)> PrepareAsync(Project project, IProgress<string>? progress, CancellationToken cancel)
+    {
+        var source = GitHubCode.FolderOf(project);
+        if (!Directory.Exists(source)) throw new DevHubException("The code of this app is not on this PC yet.", "Click Get the code first.");
+        await tools.EnsureReadyAsync(cancel);
+        progress?.Report("Copying the code to a work folder");
+        var code = Path.Combine(Root(project), "code");
+        SafeFiles.DeleteFolder(code);
+        foreach (var file in SafeFiles.ListFiles(source))
+        {
+            cancel.ThrowIfCancellationRequested();
+            var target = Path.Combine(code, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(Path.Combine(source, file), target);
+        }
+        return (code, AppParts.Of(code));
+    }
+
+    private Task<(int Exit, string Output)> RunAsync(Project project, AllowedCommand command, IReadOnlyList<string> arguments, string code, CancellationToken cancel) =>
+        tools.Commands.RunAsync(new(command, AppToolchain.DotNet, arguments, code, project.Folder, project.Id, AppToolchain.DotNetSettings), cancel);
+
+    /// <summary>Shows the work in the project's timeline, with how it really ended.</summary>
+    /// <param name="problem">Says what is wrong with a result, or null when it is good.</param>
+    private async Task<T> RecordAsync<T>(Project project, string title, Func<Task<T>> work, Func<T, string?>? problem = null)
+    {
+        var id = ProjectMemory.NewId();
+        memory.AddTasks(project.Id, [new ProjectTask(id, ProjectMemory.NewId(), title, [], Agents.DevHub.Name, TaskState.Waiting)]);
+        memory.SetTask(id, TaskState.Running);
+        try
+        {
+            var result = await work();
+            var wrong = problem?.Invoke(result);
+            memory.SetTask(id, wrong is null ? TaskState.Done : TaskState.Failed, wrong);
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            memory.SetTask(id, TaskState.Stopped);
+            throw;
+        }
+        catch (Exception e)
+        {
+            var known = e switch
+            {
+                TimeoutException => new DevHubException("This took too long, so DevHub stopped it.", "Try again. If it happens again, one of the app's tests may never end.", inner: e),
+                IOException or UnauthorizedAccessException => new DevHubException("A file of this app is in use.", "Close the app if it is open, then try again.", inner: e),
+                _ => e,
+            };
+            memory.SetTask(id, TaskState.Failed, known.Message);
+            if (known != e) throw known;
+            throw;
+        }
+    }
+
+    private static DevHubException Broken(string message, string output, string code) =>
+        new($"{message}\n{string.Join('\n', AppToolchain.Errors(output, code).Split('\n').Take(4).Select(l => Shorten(l, 200)))}",
+            "Your code was not changed. Activity shows the details.");
+
+    private static string ProgramIn(string folder, string project)
+    {
+        var expected = Path.GetFileNameWithoutExtension(project) + ".exe";
+        if (File.Exists(Path.Combine(folder, expected))) return expected;
+        // The app may have another name than its project. Windows apps can bring one helper of .NET itself along.
+        var programs = Directory.GetFiles(folder, "*.exe").Select(p => Path.GetFileName(p)!).Where(n => n != "createdump.exe").ToList();
+        return programs.Count == 1 ? programs[0]
+            : throw new DevHubException("The app was built, but DevHub can't tell which file opens it.", "Your code was not changed.");
+    }
+
+    private static IEnumerable<string> Results(string folder) => Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.trx") : [];
+
+    /// <summary>Counts the results that the tests wrote, instead of trusting the words on the screen.</summary>
+    internal static TestReport Read(IEnumerable<string> files)
+    {
+        var (passed, failed, skipped, problems) = (0, 0, 0, new List<string>());
+        foreach (var file in files.Order(StringComparer.Ordinal))
+        {
+            foreach (var result in XElement.Load(file).Descendants().Where(e => e.Name.LocalName == "UnitTestResult"))
+            {
+                switch (result.Attribute("outcome")?.Value)
+                {
+                    case "Passed": passed++; break;
+                    case "NotExecuted" or "Inconclusive" or "Pending": skipped++; break;
+                    default:
+                        failed++;
+                        var said = result.Descendants().FirstOrDefault(e => e.Name.LocalName == "Message")?.Value ?? "";
+                        if (problems.Count < 5) problems.Add(Shorten($"{result.Attribute("testName")?.Value}: {string.Join(' ', said.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))}", 200));
+                        break;
+                }
+            }
+        }
+        return new TestReport(passed, failed, skipped, problems);
+    }
+
+    private static string Shorten(string text, int length) => text.Length <= length ? text : text[..(length - 3)] + "...";
+}

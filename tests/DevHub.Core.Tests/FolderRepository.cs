@@ -23,9 +23,42 @@ public sealed class FolderRepository
     public void Commit(string file, string text, string message)
     {
         using var repo = new Repository(Folder);
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.Combine(Folder, file))!);
         System.IO.File.WriteAllText(System.IO.Path.Combine(Folder, file), text);
         Commands.Stage(repo, file);
         var who = new Signature("Sam", "sam@localhost", DateTimeOffset.Now);
         repo.Commit(message, who, who);
+    }
+
+    /// <summary>Adds a real small app with tests: two pass and one is skipped.</summary>
+    public void AddShop()
+    {
+        Commit("Shop/Shop.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0</TargetFramework><SelfContained>false</SelfContained></PropertyGroup>
+            </Project>
+            """, "App");
+        Commit("Shop/Program.cs", "return Stock.Add(0, 0);", "Start");
+        Commit("Shop/Stock.cs", "public static class Stock { public static int Add(int a, int b) => a + b; }", "Stock");
+        Commit("Tests/Shop.Tests.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+                <PackageReference Include="xunit" Version="2.9.3" />
+                <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+                <Compile Include="../Shop/Stock.cs" />
+              </ItemGroup>
+            </Project>
+            """, "Test project");
+        Commit("Tests/StockTests.cs", """
+            using Xunit;
+            public class StockTests
+            {
+                [Fact] public void Adds() => Assert.Equal(5, Stock.Add(2, 3));
+                [Fact] public void Keeps_nothing() => Assert.Equal(0, Stock.Add(0, 0));
+                [Fact(Skip = "Later")] public void Later() { }
+            }
+            """, "Tests");
     }
 }

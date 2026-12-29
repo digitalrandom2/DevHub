@@ -9,6 +9,7 @@ public sealed record Services(
 {
     public ProjectMemory Memory => Library.Memory;
     public CommandService Commands => Tools.Commands;
+    public GitHubAppWork GitHubApps => new(Tools, Memory);
     public SystemCheck Check => new(Ai, Codex, Tools, Commands, Passwords, Library.ProjectsFolder);
 
     /// <param name="home">Holds DevHub's own files.</param>

@@ -92,6 +92,13 @@ public sealed partial class ProjectMemory(Database database)
         Changed?.Invoke();
     }
 
+    /// <summary>Records the result of a real test of the whole app.</summary>
+    public void AddEvidence(string projectId, string what, bool passed, string details)
+    {
+        database.Execute(InsertEvidence, ("$p", projectId), ("$f", null), ("$what", what), ("$passed", passed), ("$details", Redact(details)), ("$at", Now));
+        Changed?.Invoke();
+    }
+
     private const string InsertEvidence = "INSERT INTO evidence (project_id, feature, what, passed, details, at) VALUES ($p, $f, $what, $passed, $details, $at)";
 
     public IReadOnlyList<Evidence> Evidence(string projectId, int limit = 200) => database.Read(

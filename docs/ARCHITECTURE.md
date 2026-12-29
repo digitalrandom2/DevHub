@@ -21,7 +21,7 @@ There are two direct packages in the product: `Microsoft.Data.Sqlite` and `LibGi
 | Domain | `Memory/Records.cs`, `ProjectLibrary.cs`, `ProjectHistory.cs` |
 | Persistence | `Memory/Database.cs` (schema and upgrades), `Memory/ProjectMemory.cs`, `Settings.cs`, `SafeFiles.cs` |
 | Providers | `IAiEngine` and `LocalAiEngine`, `IReviewEngine` and `CodexEngine` |
-| Execution | `Execution/CommandService.cs`, `Programs.cs`, `ProcessGroup.cs` |
+| Execution | `Execution/CommandService.cs`, `GitHubAppWork.cs`, `Programs.cs`, `ProcessGroup.cs` |
 | Builds and QA | `AppBuilder.cs`, `AppToolchain.cs`, `Template/`, `Sample/` |
 | Release | `ProjectLibrary.ExportZip`, `scripts/build.ps1`. There is no installer yet |
 | Integration | `IBackupAccount`, `IGitHubProjects` and `GitHubAccount`, `Backup.cs`, `Intake/`, `Setup/` |

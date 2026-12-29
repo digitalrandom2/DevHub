@@ -35,13 +35,29 @@ public sealed class CommandService(ProjectMemory? memory = null)
     public static readonly AllowedCommand OpenApp = new("open", "Open an app that DevHub built",
         TimeSpan.FromMinutes(1), a => a.Count == 0);
 
+    /// <summary>Results go to files next to the copied code, so they can be counted.</summary>
+    internal static readonly string[] TestOptions = ["--logger", "trx;LogFilePrefix=devhub", "--results-directory", "../results", .. BuildOptions];
+
+    /// <summary>Makes the app for 64-bit Windows, in a folder next to the copied code.</summary>
+    internal static readonly string[] PublishOptions = ["-c", "Release", "-r", "win-x64", "-o", "../new", .. BuildOptions];
+
+    public static readonly AllowedCommand TestGitHubApp = new("github-test", "Run the tests of your GitHub apps",
+        TimeSpan.FromMinutes(20), a => a is ["test", var project, ..] && IsProject(project) && a.Skip(2).SequenceEqual(TestOptions));
+
+    public static readonly AllowedCommand BuildGitHubApp = new("github-build", "Build your GitHub apps",
+        TimeSpan.FromMinutes(20), a => a is ["publish", var project, ..] && IsProject(project) && a.Skip(2).SequenceEqual(PublishOptions));
+
+    /// <summary>True for a project file below the folder it runs in, and never for an option.</summary>
+    private static bool IsProject(string path) => path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
+        && !path.StartsWith('-') && !path.StartsWith('@') && !path.StartsWith('/') && !path.Contains(':') && !path.Contains('\\') && !path.Split('/').Contains("..");
+
     public static readonly AllowedCommand CheckGit = new("git-check", "Look for Git",
         TimeSpan.FromSeconds(30), a => a is ["--version"]);
 
     /// <summary>The project that is open, for the log.</summary>
     public string? CurrentProject { get; set; }
 
-    public static readonly IReadOnlyList<AllowedCommand> All = [CheckBuilder, Build, RunChecks, OpenApp, CheckGit];
+    public static readonly IReadOnlyList<AllowedCommand> All = [CheckBuilder, Build, RunChecks, OpenApp, TestGitHubApp, BuildGitHubApp, CheckGit];
 
     public IReadOnlyList<ToolPermission> Permissions() =>
         All.Select(c => new ToolPermission(c.Id, c.Why, memory?.Permission(c.Id) ?? true)).ToList();

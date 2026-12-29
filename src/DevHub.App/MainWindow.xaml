@@ -144,8 +144,14 @@
                         <Button x:Name="GetNewestButton" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,10,0" Click="GetNewest_Click" />
                         <Button x:Name="OpenGitHubButton" Content="{l:T 'Open on GitHub'}" Click="OpenGitHub_Click" />
                     </WrapPanel>
+                    <WrapPanel x:Name="GitHubWork" Margin="0,10,0,0">
+                        <Button x:Name="TestAppButton" Content="{l:T 'Test the app'}" Margin="0,0,10,0" Click="TestApp_Click" />
+                        <Button x:Name="BuildAppButton" Content="{l:T 'Build the app'}" Margin="0,0,10,0" Click="BuildApp_Click" />
+                        <Button x:Name="OpenBuiltButton" Content="{l:T 'Open the app'}" Click="OpenBuilt_Click" />
+                    </WrapPanel>
+                    <TextBlock x:Name="LastBuild" TextWrapping="Wrap" Margin="0,8,0,0" />
                     <TextBlock x:Name="GitHubResult" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
-                    <TextBlock Text="{l:T 'DevHub can show this app and get its newest code. It can\'t build, change or send it yet.'}" TextWrapping="Wrap" Margin="0,8,0,0"
+                    <TextBlock x:Name="GitHubNote" TextWrapping="Wrap" Margin="0,8,0,0"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
 
