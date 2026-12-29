@@ -38,6 +38,7 @@ internal static class Prompts
         Logic/AppLogic.cs: the public shape of the app's logic, still empty.
         - One public sealed class AppLogic with a public constructor that takes no parameters, plus any small public record types it needs.
         - The constructor body is empty. EVERY other member body is only: throw new NotImplementedException();
+        - Include a way to read everything the screen in the plan shows. If it shows a list, one member returns ALL items, not only special ones.
         - It has no window code. The real version will load saved data in the constructor and save after every change.
 
         Checks/Checks.cs: the checks for the promises.
@@ -56,6 +57,7 @@ internal static class Prompts
         - Keep every public name, parameter and type exactly as it is, because the checks use them. You may add new ones.
         - Load saved data in the constructor, and call Storage.Save after every change.
         - Data that is saved must be in public properties with get and set, or in records.
+        - A record's properties can't be changed after it is made. Replace the item with a changed copy: list[i] = list[i] with { Quantity = 5 };
         - Never delete or skip saved data unless the owner's idea asks for it. To show only today, filter what is shown and keep the rest.
         - Look up today's date each time it is needed, because the app can stay open past midnight.
         - Treat names that differ only in capital letters or outer spaces as the same name.
@@ -77,6 +79,7 @@ internal static class Prompts
         - Start with: using System.Windows;  using System.Windows.Controls;  then: namespace MyApp;
         - public partial class MainWindow : Window, with one field: private readonly AppLogic _logic = new();
         - Call InitializeComponent() first in the constructor, then show the saved data.
+        - Show everything the owner's idea and the plan say is on the screen. After the owner adds something, they must see it in the window.
         - All calculation and saving goes through _logic. After each action, show the new data.
         - Read numbers with Numbers.TryRead(text, out int number) or Numbers.TryRead(text, out decimal number), which already exist in MyApp
           and also accept Khmer digits. Do not use int.TryParse or decimal.TryParse. When input is wrong, or _logic throws ArgumentException, show the message with MessageBox.Show.
