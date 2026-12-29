@@ -6,6 +6,7 @@ Newest first. The version is set in `Directory.Build.props`.
 
 - **What to do next.** The page of a GitHub app shows the next step at the top, with its button: get the code, build, open, try a change, send it or merge it.
 - **Merge it into my app.** A sent change is merged from DevHub, which then gets the newest code. DevHub asks first, and merges only exactly what was sent, only when it still fits and GitHub's automatic tests, if there are any, have passed.
+- The window's title shows the version.
 
 ## 0.6.1
 

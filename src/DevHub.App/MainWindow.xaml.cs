@@ -59,6 +59,7 @@ public partial class MainWindow : Window
     {
         Texts.Language = services.Settings.Language;
         InitializeComponent();
+        Title += $" {Diagnostics.Version}";
         Services = services;
         _library = services.Library;
         _tools = services.Tools;
