@@ -23,6 +23,8 @@ public partial class MainWindow : Window
     private readonly ProjectLibrary _library;
     private readonly AppToolchain _tools;
     private readonly AppBuilder _builder;
+    private readonly IReviewEngine _codex;
+    private readonly Settings _settings;
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Stopwatch _elapsed = new();
     private Project? _project;
@@ -42,12 +44,15 @@ public partial class MainWindow : Window
     /// <summary>True while DevHub is doing something.</summary>
     public bool IsWorking => _work is not null;
 
-    public MainWindow(ProjectLibrary library, IAiEngine ai, AppToolchain tools)
+    public MainWindow(ProjectLibrary library, IAiEngine ai, AppToolchain tools, IReviewEngine codex, Settings settings)
     {
         InitializeComponent();
         _library = library;
         _tools = tools;
         _builder = new AppBuilder(ai, tools);
+        _codex = codex;
+        _settings = settings;
+        CodexChoice.IsChecked = settings.UseCodex;
         Confirm = question =>
             MessageBox.Show(this, question, "DevHub", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
         _clock.Tick += (_, _) => ShowElapsed();
@@ -138,6 +143,18 @@ public partial class MainWindow : Window
         });
     }
 
+    private void CodexChoice_Click(object sender, RoutedEventArgs e)
+    {
+        var on = CodexChoice.IsChecked == true;
+        CodexChoice.IsChecked = _settings.UseCodex; // until it is known to work
+        Run(async cancel =>
+        {
+            if (on) await _codex.EnsureReadyAsync(cancel);
+            _settings.UseCodex = on;
+            return on;
+        }, saved => CodexChoice.IsChecked = saved);
+    }
+
     private void Plan_Click(object sender, RoutedEventArgs e)
     {
         var idea = Idea.Text;
@@ -191,6 +208,7 @@ public partial class MainWindow : Window
     private void Build(Action prepare, Action prepared)
     {
         if (_history is not { } history) return;
+        _builder.Reviewer = _settings.UseCodex ? _codex : null;
         var progress = Progress();
         var ready = new Progress<bool>(_ => prepared());
         Run(async cancel =>
@@ -198,9 +216,12 @@ public partial class MainWindow : Window
             prepare();
             ((IProgress<bool>)ready).Report(true);
             return await _builder.BuildAsync(history.DraftFolder, progress, cancel);
-        }, report => Proof.Text = $"All {report.Checks.Count} checks passed, and the window opened. "
-            + "Trying it uses a copy of your data, so nothing you type is kept.", longWork: true);
+        }, report => Proof.Text = $"All {report.Checks.Count} checks passed, and the window opened. {TryingIsSafe}{ReviewText(report.Review)}", longWork: true);
     }
+
+    private const string TryingIsSafe = "Trying it uses a copy of your data, so nothing you type is kept.";
+
+    private static string ReviewText(string? review) => review is null ? "" : $"\n\n{review}";
 
     private void Stop_Click(object sender, RoutedEventArgs e) => _work?.Cancel();
 
@@ -373,7 +394,7 @@ public partial class MainWindow : Window
             Status.Text = finished ? "Your app is ready to try. It is not kept yet."
                 : state is null ? "There is an unfinished change that DevHub can't continue."
                 : "Building stopped before it finished. DevHub can continue from the last finished step.";
-            if (Proof.Text.Length == 0) Proof.Text = "Trying it uses a copy of your data, so nothing you type is kept.";
+            if (Proof.Text.Length == 0) Proof.Text = TryingIsSafe + ReviewText(state?.Review);
             Show(finished ? TryPanel : PausedPanel);
         }
         else if (_plan is not null)

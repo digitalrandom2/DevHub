@@ -53,6 +53,13 @@
                 <TextBox x:Name="ProjectName" MaxLength="60" />
                 <Button x:Name="CreateButton" Content="Create project" Margin="0,8,0,0" Click="Create_Click" />
             </StackPanel>
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,20,0,0">
+                <CheckBox x:Name="CodexChoice" Click="CodexChoice_Click" VerticalContentAlignment="Center">
+                    <TextBlock Text="Let Codex review my apps" TextWrapping="Wrap" />
+                </CheckBox>
+                <TextBlock Foreground="#555E6E" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"
+                           Text="Codex finds and fixes mistakes, using your ChatGPT plan. It sends each app's description and code to OpenAI, but not what you type into your apps. OpenAI may train on it unless you turn that off in ChatGPT, under Data controls." />
+            </StackPanel>
             <Button x:Name="SwitchListButton" DockPanel.Dock="Bottom" Margin="0,8,0,0" Click="SwitchList_Click" />
             <ListBox x:Name="Projects" AutomationProperties.Name="My projects" SelectionChanged="Projects_SelectionChanged"
                      BorderBrush="#D5DAE2" ScrollViewer.HorizontalScrollBarVisibility="Disabled">

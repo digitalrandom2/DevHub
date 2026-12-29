@@ -5,9 +5,12 @@ using System.Text;
 using DevHub.Core;
 
 Console.OutputEncoding = Encoding.UTF8;
+var codex = args.Contains("--codex");
+args = args.Where(a => a != "--codex").ToArray();
 if (args is not [var output, ..] || Directory.Exists(output))
 {
-    Console.WriteLine("Usage: dotnet run --project tools/DevHub.Trial -- <new folder> [part of an app name]");
+    Console.WriteLine("Usage: dotnet run --project tools/DevHub.Trial -- <new folder> [part of an app name] [--codex]");
+    Console.WriteLine("--codex lets Codex review and fix each app, using your ChatGPT plan.");
     return 2;
 }
 
@@ -24,7 +27,7 @@ if (args is not [var output, ..] || Directory.Exists(output))
 using var ai = new LocalAiEngine();
 var tools = new AppToolchain();
 var jobs = new Jobs();
-var builder = new AppBuilder(ai, tools) { Jobs = jobs };
+var builder = new AppBuilder(ai, tools) { Jobs = jobs, Reviewer = codex ? new CodexEngine() : null };
 Console.WriteLine($"Model: {await ai.FindModelAsync(default)}");
 Directory.CreateDirectory(output);
 var passed = 0;
@@ -43,6 +46,7 @@ foreach (var (name, idea) in chosen)
         var report = await builder.BuildAsync(draft, new Steps(), default);
         passed++;
         Console.WriteLine($"PASSED in {watch.Elapsed:mm\\:ss}, {report.Repairs} repairs, {report.Checks.Count} checks");
+        if (report.Review is not null) Console.WriteLine(report.Review);
     }
     catch (DevHubException e)
     {

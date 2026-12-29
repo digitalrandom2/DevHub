@@ -35,7 +35,7 @@ public abstract class AppBuilderTestBase : IDisposable
         public void Report(JobResult value) => jobs.Add(value);
     }
 
-    protected Task<BuildReport> Build(ScriptedAi ai) => new AppBuilder(ai, new Tools()) { Jobs = new JobLog(_jobs) }.BuildAsync(_draft, new Log(_progress), default);
+    protected Task<BuildReport> Build(ScriptedAi ai, ScriptedAi? reviewer = null) => new AppBuilder(ai, new Tools()) { Jobs = new JobLog(_jobs), Reviewer = reviewer }.BuildAsync(_draft, new Log(_progress), default);
 
     protected string Read(string path) => File.ReadAllText(Path.Combine(_draft, path));
 }
@@ -161,6 +161,55 @@ public sealed class AiAnswerTests : AppBuilderTestBase
     [InlineData("FILE: a.cs (corrected)\n```\nx\n```\n")]
     public void Files_are_found_in_the_usual_ways_an_AI_writes_them(string answer) =>
         Assert.Equal("x\n", AppBuilder.ReadFiles(answer)["a.cs"]);
+}
+
+public abstract class ReviewTestBase : AppBuilderTestBase
+{
+    protected Task<BuildReport> BuildAndReview(params string[] review)
+    {
+        AppBuilder.Prepare(_draft, "A stock list", Plan);
+        return Build(new ScriptedAi(StockApp.EmptyLogic + StockApp.Checks, StockApp.Logic(), StockApp.Window()), new ScriptedAi(review));
+    }
+}
+
+public sealed class ReviewFixTests : ReviewTestBase
+{
+    [Fact]
+    public async Task A_fault_is_fixed_only_by_a_version_that_still_passes_its_checks()
+    {
+        var report = await BuildAndReview("""{"faults": ["The title is wrong"]}""", StockApp.Logic(sell: "+"), StockApp.Logic() + StockApp.Window(title: "Fixed"));
+        Assert.Contains("fixed:\n- The title is wrong", report.Review);
+        Assert.Contains("Fixed", Read("App/MainWindow.xaml"));
+        Assert.Contains("CountOf(name) - count", Read("Logic/AppLogic.cs"));
+        Assert.True(AppToolchain.IsBuilt(_draft) || !OperatingSystem.IsWindows());
+        Assert.Equal((BuildStage.Finished, report.Review), (AppBuilder.LoadState(_draft)!.Stage, AppBuilder.LoadState(_draft)!.Review));
+    }
+}
+
+public sealed class ReviewFailedFixTests : ReviewTestBase
+{
+    [Fact]
+    public async Task A_fix_that_never_works_leaves_the_working_app_alone()
+    {
+        var bad = StockApp.Window(title: "Broken", handler: "Missing_Click");
+        var report = await BuildAndReview("""{"faults": ["The title is wrong"]}""", bad, bad, bad, bad);
+        Assert.Contains("couldn't fix", report.Review);
+        Assert.DoesNotContain("Broken", Read("App/MainWindow.xaml"));
+        Assert.Equal(3, report.Checks.Count);
+    }
+}
+
+public sealed class ReviewAnswerTests : ReviewTestBase
+{
+    [Theory]
+    [InlineData("{\"faults\": []}", "nothing to fix")]
+    [InlineData("I can't do that.", "couldn't review")]
+    [InlineData(ScriptedAi.TooLong, "couldn't review")]
+    public async Task A_review_without_faults_or_that_fails_still_finishes_the_app(string answer, string expected)
+    {
+        Assert.Contains(expected, (await BuildAndReview(answer)).Review);
+        Assert.Equal(BuildStage.Finished, AppBuilder.LoadState(_draft)!.Stage);
+    }
 }
 
 public sealed class ToolchainLimitTests : AppBuilderTestBase

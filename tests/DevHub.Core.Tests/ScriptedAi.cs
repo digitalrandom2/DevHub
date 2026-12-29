@@ -1,13 +1,18 @@
 namespace DevHub.Core.Tests;
 
 /// <summary>Stands in for the AI in tests only. Gives prepared answers in order and records what it was asked.</summary>
-public sealed class ScriptedAi(params string[] answers) : IAiEngine
+public sealed class ScriptedAi(params string[] answers) : IReviewEngine
 {
     /// <summary>Stands for an answer that was cut off.</summary>
     public const string TooLong = "too long";
 
     private readonly Queue<string> _answers = new(answers);
     public List<string> Requests { get; } = [];
+
+    /// <summary>Why it can't be used, if it can't.</summary>
+    public DevHubException? NotReady { get; set; }
+
+    public Task EnsureReadyAsync(CancellationToken cancel) => NotReady is null ? Task.CompletedTask : Task.FromException(NotReady);
 
     public Task<string> AskAsync(string instructions, string request, IProgress<int>? progress, CancellationToken cancel)
     {

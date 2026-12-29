@@ -87,6 +87,24 @@ internal static class Prompts
         All text on the screen is in the language of the owner's idea.
         """;
 
+    public const string Review = """
+        You review a small Windows app that another AI wrote for a person who cannot write code.
+        Compare the owner's idea and the approved plan with the code. The app already builds and its calculations are tested,
+        but nobody has checked that the window shows and does the right things.
+        Look for: things the owner asked for that are missing or hidden, saved data that is lost, old results that stay on the
+        screen, input that is refused or misread, two buttons with the same words, and anything else the owner would call broken.
+        - List only real faults that the owner would notice, worst first, at most 5. Do not suggest new features or style changes.
+        - Write each fault as one plain sentence in the language of the owner's idea, with no programming terms.
+        - If there are none, give an empty list.
+        Answer with one JSON object and nothing else: {"faults": ["..."]}
+        """;
+
+    public const string Fix = Logic + "\n" + Window + """
+
+        In this step you may change the logic and the window together. Every check must still pass.
+        If a file needs no change, you may leave it out.
+        """;
+
     public const string Format = """
 
 
