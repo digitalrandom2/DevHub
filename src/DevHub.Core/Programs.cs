@@ -13,9 +13,10 @@ internal static class Programs
     /// </summary>
     /// <param name="environment">Settings to add, or to remove when the value is null.</param>
     /// <param name="input">Text to send to the program.</param>
+    /// <param name="keepChildren">True when it may open the owner's browser, which must stay open afterwards.</param>
     public static async Task<(int Exit, string Output)> RunAsync(
         string program, IEnumerable<string> arguments, string folder, TimeSpan limit,
-        IReadOnlyDictionary<string, string?>? environment, CancellationToken cancel, string? input = null)
+        IReadOnlyDictionary<string, string?>? environment, CancellationToken cancel, string? input = null, bool keepChildren = false)
     {
         var start = new ProcessStartInfo(program)
         {
@@ -37,7 +38,7 @@ internal static class Programs
         }
 
         using var process = Process.Start(start)!;
-        using var group = new ProcessGroup(process);
+        using var group = keepChildren ? null : new ProcessGroup(process);
         using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         timer.CancelAfter(limit);
         try
@@ -61,7 +62,8 @@ internal static class Programs
         }
         catch (OperationCanceledException)
         {
-            group.End();
+            if (group is not null) group.End();
+            else if (!process.HasExited) process.Kill();
             process.WaitForExit(2000);
             cancel.ThrowIfCancellationRequested();
             throw new TimeoutException();

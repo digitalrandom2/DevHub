@@ -124,6 +124,31 @@ public sealed class ProjectLibrary
         return project;
     }
 
+    /// <summary>Adds a project from a backup. The folder appears complete or not at all.</summary>
+    internal Project BringBack(string id, BackupPlace place, CancellationToken cancel)
+    {
+        var unfinished = Path.Combine(_projectsFolder, UnfinishedPrefix + id);
+        try
+        {
+            SafeFiles.DeleteFolder(unfinished);
+            Directory.CreateDirectory(unfinished);
+            ProjectHistory.BringBack(unfinished, id, place, cancel);
+            if (ReadDetails(unfinished) is not { Name: not null } details || details.Id != id)
+                throw new DevHubException("This project's backup can't be read.", "Back it up again on the PC that has it.");
+            var folder = FreeFolder(details.Name);
+            Directory.Move(unfinished, folder);
+            var project = new Project(id, details.Name, folder, details.CreatedAt, details.CreatedAt, details.ArchivedAt);
+            Save(project);
+            return project;
+        }
+        catch
+        {
+            try { SafeFiles.DeleteFolder(unfinished); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
+    }
+
     private static void NeedFolder(Project project)
     {
         if (Directory.Exists(project.Folder)) return;
