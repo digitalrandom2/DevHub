@@ -48,7 +48,10 @@ public sealed class MainWindowTests
         var project = Assert.Single(Library().All());
         Assert.Equal(project.Name, Find<TextBlock>(window, "Heading").Text);
 
+        Assert.Contains("There is no app in it yet", Find<TextBlock>(window, "Status").Text);
+
         SaveChange(window, project, "one", "Added the first screen");
+        Assert.Equal("Your app is saved.", Find<TextBlock>(window, "Status").Text);
         SaveChange(window, project, "two", "Made the buttons bigger");
         Screenshot(window, "2-versions");
 

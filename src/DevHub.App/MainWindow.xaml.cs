@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using DevHub.Core;
@@ -131,7 +132,9 @@ public partial class MainWindow : Window
         var draft = history.HasDraft;
         Status.Text = draft
             ? "You have an unfinished change. Your working app stays as it is until you keep it."
-            : "Your app is saved.";
+            : Directory.EnumerateFileSystemEntries(history.AppFolder).Any()
+                ? "Your app is saved."
+                : "This project is empty. There is no app in it yet.";
         ReadyPanel.Visibility = draft ? Visibility.Collapsed : Visibility.Visible;
         DraftPanel.Visibility = draft ? Visibility.Visible : Visibility.Collapsed;
         Versions.ItemsSource = history.Versions().Select(v => new VersionRow(v, !v.IsCurrent && !draft)).ToList();

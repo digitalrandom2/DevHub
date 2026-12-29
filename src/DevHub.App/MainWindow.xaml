@@ -94,6 +94,22 @@
                 <TextBlock DockPanel.Dock="Top" Text="Saved versions" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8" />
                 <ListBox x:Name="Versions" AutomationProperties.Name="Saved versions" BorderBrush="#D5DAE2"
                          HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemContainerStyle>
+                        <!-- Rows only hold a button. Highlighting a row would look like choosing that version. -->
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Focusable" Value="False" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border BorderBrush="#E6E9EE" BorderThickness="0,0,0,1">
+                                            <ContentPresenter />
+                                        </Border>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <DockPanel Margin="6,8" LastChildFill="True">
