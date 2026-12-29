@@ -138,11 +138,22 @@
                     <TextBlock Text="{l:T 'DevHub keeps this copy, its versions and its backup. It can\'t build or change this kind of project yet.'}" TextWrapping="Wrap" Margin="0,8,0,0" />
                 </StackPanel>
 
+                <Border x:Name="NextPanel" DockPanel.Dock="Top" Margin="0,0,0,14" Padding="14,10" CornerRadius="4" BorderThickness="1"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource AccentFillColorDefaultBrush}">
+                    <DockPanel>
+                        <Button x:Name="NextButton" DockPanel.Dock="Right" Style="{DynamicResource AccentButtonStyle}" Margin="14,0,0,0" VerticalAlignment="Center" Click="Next_Click" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{l:T 'What to do next'}" FontWeight="SemiBold" />
+                            <TextBlock x:Name="NextText" TextWrapping="Wrap" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
                 <ScrollViewer x:Name="GitHubPanel" DockPanel.Dock="Top" VerticalScrollBarVisibility="Auto" Margin="0,0,0,20">
                 <StackPanel Margin="0,0,16,0">
                     <TextBlock x:Name="GitHubFacts" TextWrapping="Wrap" />
                     <WrapPanel Margin="0,10,0,0">
-                        <Button x:Name="GetNewestButton" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,10,0" Click="GetNewest_Click" />
+                        <Button x:Name="GetNewestButton" Margin="0,0,10,0" Click="GetNewest_Click" />
                         <Button x:Name="OpenGitHubButton" Content="{l:T 'Open on GitHub'}" Click="OpenGitHub_Click" />
                     </WrapPanel>
                     <WrapPanel x:Name="GitHubWork" Margin="0,10,0,0">
@@ -171,6 +182,17 @@
                                 <Button x:Name="TryChangeButton" Content="{l:T 'Try the change'}" Margin="0,0,10,6" Click="TryChange_Click" />
                                 <Button x:Name="SendChangeButton" Content="{l:T 'Send to GitHub'}" Margin="0,0,10,6" Click="SendChange_Click" />
                                 <Button x:Name="DropChangeButton" Content="{l:T 'Throw it away'}" Margin="0,0,0,6" Click="DropChange_Click" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="SentBox" Margin="0,14,0,0" Padding="16" CornerRadius="4" BorderThickness="1"
+                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                        <StackPanel>
+                            <TextBlock Text="{l:T 'A change waits on GitHub'}" FontWeight="SemiBold" />
+                            <TextBlock x:Name="SentFacts" TextWrapping="Wrap" Margin="0,6,0,0" />
+                            <WrapPanel Margin="0,10,0,0">
+                                <Button x:Name="MergeButton" Content="{l:T 'Merge it into my app'}" Margin="0,0,10,6" Click="Merge_Click" />
+                                <Button x:Name="OpenSentButton" Content="{l:T 'Look at it on GitHub'}" Margin="0,0,0,6" Click="OpenSent_Click" />
                             </WrapPanel>
                         </StackPanel>
                     </Border>

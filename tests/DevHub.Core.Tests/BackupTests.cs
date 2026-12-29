@@ -206,6 +206,41 @@ public sealed class BackupTests : IDisposable
         Assert.Single(github.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("", "", true, "")]
+    [InlineData("\"state\":\"closed\"", "", false, "")]
+    [InlineData("\"merged\":true", "", true, "")]
+    [InlineData("\"sha\":\"other\"", "", null, "different on GitHub")]
+    [InlineData("\"mergeable\":false", "", null, "no longer fits")]
+    [InlineData("\"mergeable\":null", "", null, "still looking")]
+    [InlineData("\"mergeable_state\":\"unstable\"", "", null, "did not pass")]
+    [InlineData("", """{"status":"completed","conclusion":"failure"}""", null, "did not pass")]
+    [InlineData("", """{"status":"in_progress","conclusion":null}""", null, "still testing")]
+    [InlineData("", """{"status":"completed","conclusion":"success"}""", true, "")]
+    public async Task Only_a_change_that_is_as_it_was_sent_and_passed_its_tests_is_merged(string different, string check, bool? merged, string problem)
+    {
+        var pull = """{"state":"open","merged":false,"mergeable":true,"mergeable_state":"clean","head":{"sha":"abc","ref":"devhub/1"},"base":{"ref":"main"}}""";
+        if (different.Length > 0)
+        {
+            var name = different.Split(':')[0];
+            pull = System.Text.RegularExpressions.Regex.Replace(pull, name + ":(\"[^\"]*\"|true|false)", different);
+        }
+        var github = new FakeGitHub(r => r.RequestUri!.AbsolutePath switch
+        {
+            "/repos/sam/shop/pulls/7" => (HttpStatusCode.OK, pull),
+            "/repos/sam/shop/commits/abc/check-runs" => (HttpStatusCode.OK, $$"""{"check_runs":[{{check}}]}"""),
+            "/repos/sam/shop/pulls/7/merge" => (HttpStatusCode.OK, """{"merged":true}"""),
+            _ => (HttpStatusCode.NotFound, "{}"),
+        });
+        var account = new GitHubAccount(github, SignIn) { MergeWait = TimeSpan.Zero };
+        var change = new SentChange("Title", "https://github.com/sam/shop/pull/7", "devhub/1", "main", "abc");
+        if (merged is { } result) Assert.Equal(result, await account.MergeAsync("sam/shop", change, default));
+        else Assert.Contains(problem, (await Assert.ThrowsAsync<DevHubException>(() => account.MergeAsync("sam/shop", change, default))).Message);
+        var sent = github.Requests.Where(r => !r.StartsWith("GET", StringComparison.Ordinal)).ToList();
+        if (merged == true && !different.Contains("merged")) Assert.Equal("""PUT /repos/sam/shop/pulls/7/merge {"sha":"abc","merge_method":"merge"}""", Assert.Single(sent));
+        else Assert.Empty(sent);
+    }
+
     [Fact]
     public async Task Too_many_requests_are_not_mistaken_for_an_empty_app()
     {

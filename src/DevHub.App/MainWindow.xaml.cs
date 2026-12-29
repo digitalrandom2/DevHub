@@ -33,6 +33,8 @@ public partial class MainWindow : Window
     private Inventory? _found;
     private AppParts? _parts;
     private AppBuild? _built;
+    private bool _openedBuild;
+    private RoutedEventHandler? _next;
 
     public Services Services { get; }
 
@@ -64,7 +66,9 @@ public partial class MainWindow : Window
         _backup = new Backup(services.Library, services.Settings, services.Account);
         TabsHost.Content = _tabs = new ProjectTabs(this);
         // In a small window the panel scrolls, so the tabs below it stay on the screen. In a large one it gets what the tabs don't need.
-        Details.SizeChanged += (_, e) => GitHubPanel.MaxHeight = Math.Max(120, Math.Max(e.NewSize.Height * 0.45, e.NewSize.Height - 320));
+        void Fit(object sender, SizeChangedEventArgs e) => GitHubPanel.MaxHeight = Math.Max(120, Math.Max(Details.ActualHeight * 0.45, Details.ActualHeight - 320) - NextPanel.ActualHeight);
+        Details.SizeChanged += Fit;
+        NextPanel.SizeChanged += Fit;
         Confirm = question =>
             MessageBox.Show(this, question, "DevHub", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
         PickFolder = () => new OpenFolderDialog() is var dialog && dialog.ShowDialog(this) == true ? dialog.FolderName : null;
@@ -269,6 +273,7 @@ public partial class MainWindow : Window
             _found = opened.found;
             _parts = opened.parts;
             _built = project.GitHub is null ? null : GitHubAppWork.LastBuild(project);
+            _openedBuild = true; // Only a build made now is new to the owner.
             Services.Commands.CurrentProject = project.Id;
             Heading.Text = project.Name;
             Idea.Clear();
@@ -557,6 +562,7 @@ public partial class MainWindow : Window
         ArchiveButton.IsEnabled = RealButton.IsEnabled = panel != WorkPanel;
         foreach (var each in new FrameworkElement[] { IdeaPanel, PlanPanel, WorkPanel, PausedPanel, TryPanel, ImportedPanel, GitHubPanel, AppPanel })
             each.Visibility = each == panel ? Visibility.Visible : Visibility.Collapsed;
+        NextPanel.Visibility = panel == GitHubPanel && _next is not null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static string ImportedText(Inventory? found, string otherwise) => found is null ? otherwise
@@ -571,6 +577,7 @@ public partial class MainWindow : Window
         Run(async cancel =>
         {
             var count = _library.GetNewest(project, await Services.GitHub.PlaceAsync(link.FullName, cancel), cancel);
+            GitHubAppChange.ForgetMerged(project);
             return (count, look: LookAt(project));
         }, got =>
         {
@@ -605,6 +612,7 @@ public partial class MainWindow : Window
         Run(cancel => Services.GitHubApps.BuildAsync(project, progress, cancel), built =>
         {
             _built = built;
+            _openedBuild = false;
             GitHubResult.Text = Texts.Get("The app is built. Click Open the app to try it.");
         }, longWork: true);
     }
@@ -616,7 +624,7 @@ public partial class MainWindow : Window
         {
             Services.GitHubApps.Open(project);
             return Task.FromResult(true);
-        }, _ => { });
+        }, _ => _openedBuild = true);
     }
 
     private void MakeChange_Click(object sender, RoutedEventArgs e)
@@ -652,8 +660,34 @@ public partial class MainWindow : Window
         string? sent = null;
         Run(cancel => Services.Changes.SendAsync(project, progress, cancel), url => sent = url, longWork: true, finished: () =>
         {
-            if (sent is not null) ShowNotice(Texts.Get("The change is on GitHub as a pull request. Click Open page to look at it and merge it. Then click Get the newest code."), sent);
+            if (sent is null) return;
+            ShowNotice(Texts.Get("The change is on GitHub as a pull request. Your app stays as it is until you click Merge it into my app."), sent);
+            Dispatcher.BeginInvoke(SentBox.BringIntoView, System.Windows.Threading.DispatcherPriority.Background);
         });
+    }
+
+    private void Merge_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project is not { GitHub: { } link } project || GitHubAppChange.Sent(project).FirstOrDefault() is not { } change
+            || !Confirm(Texts.Get("Merge \"{0}\" into the branch {1} of {2} on GitHub? DevHub then gets the newest code. Your users get the change only with a new release.", change.Title, change.Into, link.FullName))) return;
+        GitHubResult.Text = "";
+        var progress = Progress();
+        var result = "";
+        Run(async cancel =>
+        {
+            var merged = await Services.Changes.MergeAsync(project, change, progress, cancel);
+            _library.GetNewest(project, await Services.GitHub.PlaceAsync(link.FullName, cancel), cancel);
+            return (merged, look: LookAt(project));
+        }, done =>
+        {
+            (_found, _parts) = done.look;
+            result = Texts.Get(done.merged ? "The change is merged, and this PC has the newest code. Click Build the app to see it." : "This change was closed on GitHub, so it was not merged.");
+        }, longWork: true, finished: () => GitHubResult.Text = result);
+    }
+
+    private void OpenSent_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project is { } project && GitHubAppChange.Sent(project).FirstOrDefault() is { } change) OpenLink(change.Url);
     }
 
     private void DropChange_Click(object sender, RoutedEventArgs e)
@@ -665,6 +699,14 @@ public partial class MainWindow : Window
             Services.Changes.Discard(project);
             return Task.FromResult(true);
         }, _ => AppChangeText.Text = change.Request);
+    }
+
+    private void Next_Click(object sender, RoutedEventArgs e) => _next?.Invoke(sender, e);
+
+    private void Describe_Click(object sender, RoutedEventArgs e)
+    {
+        AskChange.BringIntoView();
+        AppChangeText.Focus();
     }
 
     private void OpenGitHub_Click(object sender, RoutedEventArgs e)
@@ -711,6 +753,9 @@ public partial class MainWindow : Window
             var change = GitHubAppChange.Waiting(project);
             AskChange.Visibility = If(canBuild && change is null && archivedAt is null);
             ChangeBox.Visibility = If(change is not null && archivedAt is null);
+            var sent = GitHubAppChange.Sent(project);
+            SentBox.Visibility = If(sent.Count > 0 && change is null && archivedAt is null);
+            SentFacts.Text = sent.Count == 0 ? "" : Texts.Get("You asked: {0}", sent[0].Title) + (sent.Count == 1 ? "" : "\n" + Texts.Get("More changes waiting after this one: {0}.", sent.Count - 1));
             ChangeFacts.Text = change is null ? "" : string.Join("\n", new[]
             {
                 Texts.Get("You asked: {0}", change.Request),
@@ -718,6 +763,20 @@ public partial class MainWindow : Window
                 Texts.Get("Changed files: {0}.", string.Join(", ", change.Files)),
                 change.Tests is { } t ? Texts.Get("Tests passed: {0}. Failed: {1}. Skipped: {2}.", t.Passed, t.Failed, t.Skipped) : Texts.Get("This app has no tests, so try the change carefully."),
             }.Where(line => line.Length > 0));
+            var (say, label, act) = archivedAt is not null ? ("", "", null)
+                : _found is null ? ("Copy the code of this app to this PC.", "Get the code", GetNewest_Click)
+                : change is { Tried: false } ? ("Your change is ready. Open the app with the change in it and look.", "Try the change", TryChange_Click)
+                : change is not null ? ("Do you like the change? Send it to GitHub. If not, click Throw it away below.", "Send to GitHub", SendChange_Click)
+                : sent.Count > 0 ? ("Your change waits on GitHub. Merge it to put it into your app.", "Merge it into my app", Merge_Click)
+                : !canBuild ? ("", "", null)
+                : _built is null ? ("Build the app once, so you can open it from here.", "Build the app", BuildApp_Click)
+                : _built.Version != changes.FirstOrDefault()?.Id ? ("There is newer code than your last build. Build the app to see it.", "Build the app", BuildApp_Click)
+                : !_openedBuild ? ("The app is built. Open it and look.", "Open the app", OpenBuilt_Click)
+                : tested is { Passed: false } ? ("The last test failed. Describe below what to repair, or test again.", "Test the app", TestApp_Click)
+                : ((string, string, RoutedEventHandler?))("Nothing is waiting. When you want something different, describe it and click Make this change.", "Describe a change", Describe_Click);
+            _next = act;
+            NextText.Text = say.Length == 0 ? "" : Texts.Get(say);
+            NextButton.Content = label.Length == 0 ? "" : Texts.Get(label);
             Show(GitHubPanel);
             _tabs.Show(project, changes.Select(v => new VersionRow(v, false)).ToList(), canCheck: false);
             return;

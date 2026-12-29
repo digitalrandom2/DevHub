@@ -25,7 +25,7 @@ public sealed record GitHubRun(string Name, string Result, DateTimeOffset At);
 /// <param name="LastRun">The newest automatic test or build, or null when there is none.</param>
 public sealed record GitHubBranchState(int Ahead, int Behind, GitHubRun? LastRun);
 
-/// <summary>Looks at the owner's repositories. Only <see cref="ProposeAsync"/> adds something: a pull request, which changes no code by itself.</summary>
+/// <summary>Looks at the owner's repositories. <see cref="ProposeAsync"/> opens a pull request, which changes no code by itself. Only <see cref="MergeAsync"/> changes a branch.</summary>
 public interface IGitHubProjects
 {
     Task<IReadOnlyList<GitHubProject>> ListAsync(CancellationToken cancel);
@@ -37,6 +37,9 @@ public interface IGitHubProjects
 
     /// <summary>Opens a pull request from a branch that was sent, or finds the one that is already open. Returns its address.</summary>
     Task<string> ProposeAsync(string fullName, string branch, string into, string title, string text, CancellationToken cancel);
+
+    /// <summary>Puts a sent change into its branch, if it is still exactly what was sent and nothing speaks against it. False when it was closed on GitHub instead.</summary>
+    Task<bool> MergeAsync(string fullName, SentChange change, CancellationToken cancel);
 }
 
 public sealed partial class GitHubAccount : IGitHubProjects
@@ -110,6 +113,42 @@ public sealed partial class GitHubAccount : IGitHubProjects
             throw new DevHubException($"GitHub couldn't open a pull request into {into}.", "Check on GitHub that this branch still exists. The change is still here.");
         return Text(await ReadAsync(made, cancel), "html_url")!;
     }, cancel);
+
+    public Task<bool> MergeAsync(string fullName, SentChange change, CancellationToken cancel) => SignedInAsync(async token =>
+    {
+        var path = $"repos/{fullName}/pulls/{int.Parse(change.Url[(change.Url.LastIndexOf('/') + 1)..], System.Globalization.CultureInfo.InvariantCulture)}";
+        JsonElement pull;
+        for (var attempt = 0; ; attempt++)
+        {
+            using var response = await SendAsync(HttpMethod.Get, path, token, null, cancel);
+            NeedMoreTime(response);
+            pull = await ReadAsync(response, cancel);
+            if (pull.GetProperty("merged").GetBoolean()) return true;
+            if (Text(pull, "state") != "open") return false;
+            // GitHub needs a moment to find out whether the change still fits.
+            if (pull.GetProperty("mergeable").ValueKind != JsonValueKind.Null) break;
+            if (attempt == 5) throw new DevHubException("GitHub is still looking at this change.", "Wait a minute, then try again.");
+            await Task.Delay(MergeWait, cancel);
+        }
+        var (head, into) = (pull.GetProperty("head"), pull.GetProperty("base"));
+        if (Text(head, "sha") != change.Version || Text(head, "ref") != change.Branch || Text(into, "ref") != change.Into)
+            throw new DevHubException("This change is different on GitHub from what you sent.", "Click Open page to look at it. DevHub merges only what you tried.", link: change.Url);
+        if (!pull.GetProperty("mergeable").GetBoolean())
+            throw new DevHubException("This change no longer fits the newest code, because the same lines were changed.", "Click Open page and close it there. Then get the newest code and ask for the change again.", link: change.Url);
+
+        var runs = await OptionalAsync($"repos/{fullName}/commits/{change.Version}/check-runs?per_page=100", token, cancel);
+        var checks = runs is { } found ? found.GetProperty("check_runs").EnumerateArray().Select(c => Text(c, "status") == "completed" ? Text(c, "conclusion") : null).ToList() : [];
+        if (checks.Contains(null)) throw new DevHubException("GitHub is still testing this change.", "Wait a few minutes, then try again.", link: change.Url);
+        if (checks.Any(c => c is not ("success" or "neutral" or "skipped")) || Text(pull, "mergeable_state") == "unstable")
+            throw new DevHubException("GitHub's automatic tests did not pass for this change.", "Click Open page to see them. Nothing was merged.", link: change.Url);
+
+        using var merged = await SendAsync(HttpMethod.Put, $"{path}/merge", token, new Dictionary<string, object> { ["sha"] = change.Version, ["merge_method"] = "merge" }, cancel);
+        if (merged.StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.Conflict)
+            throw new DevHubException("GitHub didn't allow this merge.", "Click Open page to see why. Nothing was merged.", link: change.Url);
+        return (await ReadAsync(merged, cancel)).GetProperty("merged").GetBoolean();
+    }, cancel);
+
+    internal TimeSpan MergeWait { get; init; } = TimeSpan.FromSeconds(2);
 
     /// <param name="path">Ends with "?" or a query.</param>
     private async IAsyncEnumerable<JsonElement> PagesAsync(string path, string token, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancel)

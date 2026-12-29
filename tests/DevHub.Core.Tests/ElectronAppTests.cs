@@ -178,5 +178,6 @@ public sealed class ElectronAppTests : IDisposable
         public Task<GitHubBranchState> BranchAsync(GitHubProject project, string branch, CancellationToken cancel) => throw new NotSupportedException();
         public Task<BackupPlace> PlaceAsync(string fullName, CancellationToken cancel) => throw new NotSupportedException();
         public Task<string> ProposeAsync(string fullName, string branch, string into, string title, string text, CancellationToken cancel) => throw new NotSupportedException();
+        public Task<bool> MergeAsync(string fullName, SentChange change, CancellationToken cancel) => throw new NotSupportedException();
     }
 }

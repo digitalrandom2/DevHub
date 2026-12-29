@@ -27,7 +27,9 @@ The status says what was really tested. **Tested** means an automatic test on Wi
 | Bring in an existing GitHub app and get its newest code | 0.3 | Tested with a made-up repository. The owner brought in a real app on 2026-12-29. Getting newer code of a real app is still open |
 | Test, build and open existing GitHub apps made with .NET | 0.4 | Tested with a small made-up app. The owner tested, built and opened a real app on 2026-12-29 |
 | Change a GitHub app made with .NET and send it as a pull request | 0.5 | Tested with prepared answers and a folder in place of GitHub. **Owner check open** |
-| Test, build, open and change GitHub apps made with Electron | 0.6 | Tested with a small made-up app, and practice data with the real Electron. The owner tested, built and opened a real app on 2026-12-29. **Owner check open** for changing one |
+| Test, build, open and change GitHub apps made with Electron | 0.6 | Tested with a small made-up app, and practice data with the real Electron. The owner tested, built and opened a real app on 2026-12-29. The owner changed it with the real Codex and sent a pull request the same day |
+| Merge a sent change from DevHub | 0.7 | Tested with prepared answers in place of GitHub. **Owner check open** |
+| The next step at the top of a GitHub app | 0.7 | Tested |
 | Test or build GitHub apps of other kinds | | Not available. DevHub says so |
 | Claude Code as a reviewer | | Not available. DevHub says so |
 | Installer for DevHub or for finished apps | | Not available. DevHub says so |
