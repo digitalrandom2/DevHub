@@ -5,6 +5,15 @@ using System.Text.Json;
 
 namespace DevHub.Core;
 
+/// <summary>The AI wrote until it hit its limit. Small models sometimes think too long or repeat themselves.</summary>
+/// <param name="details">For the trial report: how much was thinking, and how the answer ended.</param>
+public sealed class AnswerTooLongException(string details) : DevHubException(
+    "The free AI's answer was too long, so it was cut off.", "Try again. If it keeps happening, describe a smaller app.")
+{
+    public const string Advice = "Your last answer was cut off because it was far too long. Think briefly, keep the answer short, and do not repeat anything.";
+    public string Details { get; } = details;
+}
+
 /// <summary>An AI that answers one request at a time. It only returns text and cannot touch any files.</summary>
 public interface IAiEngine
 {
@@ -110,6 +119,7 @@ public sealed class LocalAiEngine : IAiEngine, IDisposable
     private static async Task<string> ReadAnswerAsync(StreamReader reader, IProgress<int>? progress, CancellationTokenSource limit)
     {
         var answer = new StringBuilder();
+        var thinking = 0;
         string? finish = null;
         while (await reader.ReadLineAsync(limit.Token) is { } line)
         {
@@ -127,10 +137,15 @@ public sealed class LocalAiEngine : IAiEngine, IDisposable
                     throw new DevHubException($"The free AI reported a problem: {error}", "Restart Magnitude, then try again.");
                 if (!part.RootElement.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0) continue;
                 var choice = choices[0];
-                if (choice.TryGetProperty("delta", out var delta) && delta.TryGetProperty("content", out var text) && text.ValueKind == JsonValueKind.String)
+                if (choice.TryGetProperty("delta", out var delta))
                 {
-                    answer.Append(text.GetString());
-                    progress?.Report(answer.Length);
+                    if (delta.TryGetProperty("content", out var text) && text.ValueKind == JsonValueKind.String)
+                    {
+                        answer.Append(text.GetString());
+                        progress?.Report(answer.Length);
+                    }
+                    if ((delta.TryGetProperty("reasoning_content", out var thought) || delta.TryGetProperty("reasoning", out thought))
+                        && thought.ValueKind == JsonValueKind.String) thinking += thought.GetString()!.Length;
                 }
                 if (choice.TryGetProperty("finish_reason", out var reason) && reason.ValueKind == JsonValueKind.String) finish = reason.GetString();
             }
@@ -138,7 +153,8 @@ public sealed class LocalAiEngine : IAiEngine, IDisposable
 
         return finish switch
         {
-            "length" => throw new DevHubException("The app is too big for the free AI to write in one go.", "Describe a smaller app, then add to it step by step."),
+            "length" => throw new AnswerTooLongException(
+                $"{thinking} characters of thinking and {answer.Length} of answer, ending with: {answer.ToString(Math.Max(0, answer.Length - 400), Math.Min(400, answer.Length))}"),
             null => throw new DevHubException("The free AI stopped before it finished.", "Try again. If it keeps happening, restart Magnitude."),
             _ => answer.ToString(),
         };

@@ -68,9 +68,9 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
         var watch = Stopwatch.StartNew();
         for (var attempt = 0; attempt <= MaxRepairs; attempt++)
         {
-            var answer = await ai.AskAsync(Prompts.Plan, $"The owner's idea:\n{idea}{problem}", null, cancel);
             try
             {
+                var answer = await ai.AskAsync(Prompts.Plan, $"The owner's idea:\n{idea}{problem}", null, cancel);
                 var (start, end) = (answer.IndexOf('{'), answer.LastIndexOf('}'));
                 var plan = end > start && start >= 0 ? JsonSerializer.Deserialize<AppPlan>(answer[start..(end + 1)], Json) : null;
                 if (plan is { Name.Length: > 0, Summary.Length: > 0, Screen.Length: > 0, Promises.Count: >= 2 and <= 6 }
@@ -80,6 +80,12 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
                     return plan;
                 }
                 problem = "\n\nYour last answer was missing a part. Fill in name, summary, screen and 2 to 6 promises.";
+            }
+            catch (AnswerTooLongException e)
+            {
+                problem = $"\n\n{AnswerTooLongException.Advice}";
+                problems.Add($"{e.Message} {e.Details}");
+                continue;
             }
             catch (JsonException e)
             {
@@ -218,7 +224,17 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
             if (problem is not null) request.Append($"\n\nYour last answer had this problem. Fix it:\n{problem}");
             request.Append($"\n\nNow write the complete contents of: {string.Join(" and ", writable)}");
 
-            var answer = await ai.AskAsync(instructions + Prompts.Format, request.ToString(), null, cancel);
+            string answer;
+            try
+            {
+                answer = await ai.AskAsync(instructions + Prompts.Format, request.ToString(), null, cancel);
+            }
+            catch (AnswerTooLongException e)
+            {
+                problem = AnswerTooLongException.Advice;
+                problems.Add($"{e.Message} {e.Details}");
+                continue;
+            }
             var files = ReadFiles(answer);
             problem = Refuse(files, writable, needsAll: writable.Any(path => !File.Exists(Path.Combine(draft, path))));
             if (problem is not null)

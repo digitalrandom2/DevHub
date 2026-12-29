@@ -3,6 +3,9 @@ namespace DevHub.Core.Tests;
 /// <summary>Stands in for the AI in tests only. Gives prepared answers in order and records what it was asked.</summary>
 public sealed class ScriptedAi(params string[] answers) : IAiEngine
 {
+    /// <summary>Stands for an answer that was cut off.</summary>
+    public const string TooLong = "too long";
+
     private readonly Queue<string> _answers = new(answers);
     public List<string> Requests { get; } = [];
 
@@ -10,7 +13,8 @@ public sealed class ScriptedAi(params string[] answers) : IAiEngine
     {
         cancel.ThrowIfCancellationRequested();
         Requests.Add(request);
-        return Task.FromResult(_answers.Dequeue());
+        var answer = _answers.Dequeue();
+        return answer == TooLong ? throw new AnswerTooLongException("test") : Task.FromResult(answer);
     }
 }
 

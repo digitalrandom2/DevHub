@@ -63,7 +63,7 @@ public sealed class LocalAiEngineTests
     public async Task An_answer_that_was_cut_off_is_not_used()
     {
         using var tooLong = new FakeServer(200, Part("half", "\"length\""), "data: [DONE]");
-        Assert.Contains("too big", (await Assert.ThrowsAsync<DevHubException>(() => Ask(tooLong))).Message);
+        Assert.Contains("4 of answer, ending with: half", (await Assert.ThrowsAsync<AnswerTooLongException>(() => Ask(tooLong))).Details);
         using var hungUp = new FakeServer(200, Part("half"));
         Assert.Contains("before it finished", (await Assert.ThrowsAsync<DevHubException>(() => Ask(hungUp))).Message);
     }

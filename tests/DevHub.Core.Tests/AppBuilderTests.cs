@@ -52,7 +52,7 @@ public sealed class AppPlanTests : AppBuilderTestBase
     [Fact]
     public async Task A_bad_plan_is_asked_for_again_and_then_given_up()
     {
-        var ai = new ScriptedAi("no plan", "{\"name\": \"x\"}", "{ broken", "no");
+        var ai = new ScriptedAi("no plan", ScriptedAi.TooLong, "{ broken", "no");
         await Assert.ThrowsAsync<DevHubException>(() => new AppBuilder(ai, new Tools()).PlanAsync("A stock list", null, default));
         Assert.Equal(4, ai.Requests.Count);
     }
@@ -114,6 +114,15 @@ public sealed class LockedCheckTests : AppBuilderTestBase
 
 public sealed class InterruptedBuildTests : AppBuilderTestBase
 {
+    [Fact]
+    public async Task An_answer_that_was_cut_off_is_asked_for_again()
+    {
+        AppBuilder.Prepare(_draft, "A stock list", Plan);
+        var ai = new ScriptedAi(StockApp.EmptyLogic + StockApp.Checks, ScriptedAi.TooLong, StockApp.Logic(), StockApp.Window());
+        Assert.Equal(1, (await Build(ai)).Repairs);
+        Assert.Contains("far too long", ai.Requests[2]);
+    }
+
     [Fact]
     public async Task Work_continues_after_a_restart_and_wrong_checks_are_written_again()
     {
