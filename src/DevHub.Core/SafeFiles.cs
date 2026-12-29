@@ -100,7 +100,7 @@ internal static class SafeFiles
         return (files, leftOut);
     }
 
-    private static bool HoldsSecrets(string name)
+    internal static bool HoldsSecrets(string name)
     {
         name = name.ToLowerInvariant();
         string[] endings = [".pfx", ".p12", ".pem", ".key", ".jks", ".keystore", ".snk"];

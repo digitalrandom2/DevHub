@@ -35,6 +35,7 @@ public sealed class GitHubAppWorkTests : IDisposable
     {
         var report = await _work.TestAsync(_project, null, default);
         Assert.Equal((2, 0, 1), (report.Passed, report.Failed, report.Skipped));
+        Assert.Equal(["Later"], report.Reasons);
         Assert.Equal(TaskState.Done, LastStep().State);
         Assert.True(_library.Memory.Evidence(_project.Id)[0].Passed);
 

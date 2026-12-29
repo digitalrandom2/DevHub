@@ -25,7 +25,7 @@ public sealed record GitHubRun(string Name, string Result, DateTimeOffset At);
 /// <param name="LastRun">The newest automatic test or build, or null when there is none.</param>
 public sealed record GitHubBranchState(int Ahead, int Behind, GitHubRun? LastRun);
 
-/// <summary>Looks at the owner's repositories. Nothing here can change anything on GitHub.</summary>
+/// <summary>Looks at the owner's repositories. Only <see cref="ProposeAsync"/> adds something: a pull request, which changes no code by itself.</summary>
 public interface IGitHubProjects
 {
     Task<IReadOnlyList<GitHubProject>> ListAsync(CancellationToken cancel);
@@ -34,6 +34,9 @@ public interface IGitHubProjects
 
     /// <summary>Where the code of an app can be copied from.</summary>
     Task<BackupPlace> PlaceAsync(string fullName, CancellationToken cancel);
+
+    /// <summary>Opens a pull request from a branch that was sent, or finds the one that is already open. Returns its address.</summary>
+    Task<string> ProposeAsync(string fullName, string branch, string into, string title, string text, CancellationToken cancel);
 }
 
 public sealed partial class GitHubAccount : IGitHubProjects
@@ -95,6 +98,18 @@ public sealed partial class GitHubAccount : IGitHubProjects
 
     public Task<BackupPlace> PlaceAsync(string fullName, CancellationToken cancel) => SignedInAsync(async token =>
         new BackupPlace($"https://github.com/{fullName}.git", fullName, await LoginAsync(token, cancel), token), cancel);
+
+    public Task<string> ProposeAsync(string fullName, string branch, string into, string title, string text, CancellationToken cancel) => SignedInAsync(async token =>
+    {
+        var path = $"repos/{fullName}/pulls";
+        using var open = await SendAsync(HttpMethod.Get, $"{path}?state=open&head={Uri.EscapeDataString($"{fullName.Split('/')[0]}:{branch}")}", token, null, cancel);
+        var known = await ReadAsync(open, cancel);
+        if (known.GetArrayLength() > 0) return Text(known[0], "html_url")!;
+        using var made = await SendAsync(HttpMethod.Post, path, token, new Dictionary<string, object> { ["title"] = title, ["head"] = branch, ["base"] = into, ["body"] = text }, cancel);
+        if (made.StatusCode == HttpStatusCode.UnprocessableEntity)
+            throw new DevHubException($"GitHub couldn't open a pull request into {into}.", "Check on GitHub that this branch still exists. The change is still here.");
+        return Text(await ReadAsync(made, cancel), "html_url")!;
+    }, cancel);
 
     /// <param name="path">Ends with "?" or a query.</param>
     private async IAsyncEnumerable<JsonElement> PagesAsync(string path, string token, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancel)

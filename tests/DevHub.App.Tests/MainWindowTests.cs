@@ -16,6 +16,9 @@ internal sealed class SampleGitHub(FolderRepository code) : IGitHubProjects
 {
     public Task<BackupPlace> PlaceAsync(string fullName, CancellationToken cancel) => Task.FromResult(code.Place);
 
+    public Task<string> ProposeAsync(string fullName, string branch, string into, string title, string text, CancellationToken cancel) =>
+        Task.FromResult("https://github.com/sam/shop/pull/1");
+
     private static readonly DateTimeOffset Day = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
 
     public Task<IReadOnlyList<GitHubProject>> ListAsync(CancellationToken cancel) => Task.FromResult<IReadOnlyList<GitHubProject>>(
@@ -222,7 +225,7 @@ public sealed class MainWindowTests
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         var home = Path.Combine(temp, "settings");
         var github = new FolderRepository(Path.Combine(temp, "shop"));
-        Services Start() => Services.Create(home, Path.Combine(temp, "projects"), new ScriptedAi(), new ScriptedAi(),
+        Services Start() => Services.Create(home, Path.Combine(temp, "projects"), new ScriptedAi(), new ScriptedAi(ShopChange.Good),
             new FolderAccount(Path.Combine(temp, "github")), new SampleGitHub(github));
         var window = new MainWindow(Start()) { Confirm = _ => true };
         window.Show();
@@ -337,12 +340,25 @@ public sealed class MainWindowTests
         Assert.Equal(Visibility.Collapsed, Find<Button>(window, "OpenBuiltButton").Visibility);
         Click(window, "TestAppButton", () => Assert.True(Find<Button>(window, "StopButton").IsVisible));
         NoProblem(window);
-        Assert.Equal("Tests passed: 2. Failed: 0. Skipped: 1.", Find<TextBlock>(window, "GitHubResult").Text);
+        Assert.Equal("Tests passed: 2. Failed: 0. Skipped: 1.\nWhy tests were skipped: Later", Find<TextBlock>(window, "GitHubResult").Text);
         Click(window, "BuildAppButton");
         NoProblem(window);
         Click(window, "OpenBuiltButton");
         NoProblem(window);
         Screenshot(window, "19-github-app-built");
+        Assert.Contains("Last test: passed", Find<TextBlock>(window, "LastBuild").Text);
+
+        // A change is made on a copy, can be tried, and goes to GitHub on a branch of its own.
+        Find<TextBox>(window, "AppChangeText").Text = "Refuse very large numbers";
+        Click(window, "MakeChangeButton");
+        NoProblem(window);
+        Assert.Contains("What changed: Very large numbers are refused.", Find<TextBlock>(window, "ChangeFacts").Text);
+        Screenshot(window, "21-github-change");
+        Click(window, "TryChangeButton");
+        NoProblem(window);
+        Click(window, "SendChangeButton");
+        Assert.Contains("as a pull request", Find<TextBlock>(window, "NoticeText").Text);
+        Assert.Equal(Visibility.Collapsed, Find<Border>(window, "ChangeBox").Visibility);
         github.Commit("Shop/Stock.cs", "public static class Stock { public static int Add(int a, int b) => a - b; }", "Break it");
         Click(window, "GetNewestButton");
         NoProblem(window);

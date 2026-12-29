@@ -21,7 +21,7 @@ There are two direct packages in the product: `Microsoft.Data.Sqlite` and `LibGi
 | Domain | `Memory/Records.cs`, `ProjectLibrary.cs`, `ProjectHistory.cs` |
 | Persistence | `Memory/Database.cs` (schema and upgrades), `Memory/ProjectMemory.cs`, `Settings.cs`, `SafeFiles.cs` |
 | Providers | `IAiEngine` and `LocalAiEngine`, `IReviewEngine` and `CodexEngine` |
-| Execution | `Execution/CommandService.cs`, `GitHubAppWork.cs`, `Programs.cs`, `ProcessGroup.cs` |
+| Execution | `Execution/CommandService.cs`, `GitHubAppWork.cs`, `GitHubAppChange.cs`, `Programs.cs`, `ProcessGroup.cs` |
 | Builds and QA | `AppBuilder.cs`, `AppToolchain.cs`, `Template/`, `Sample/` |
 | Release | `ProjectLibrary.ExportZip`, `scripts/build.ps1`. There is no installer yet |
 | Integration | `IBackupAccount`, `IGitHubProjects` and `GitHubAccount`, `Backup.cs`, `Intake/`, `Setup/` |
@@ -43,7 +43,8 @@ Never change a released database upgrade. Add a new one, and a test that starts 
 1. An AI only returns the contents of files that DevHub asked for. It never gets a command line.
 2. Every program that runs for a project goes through `CommandService`. There is no shell. To allow a new command, add it to the list with a rule for its arguments. Two sign-in helpers are outside it, because they never touch a project: Codex in `CodexEngine` and Git's credential helper in `GitHubAccount`.
 3. An import never runs anything, never follows links, and leaves out files that usually hold passwords.
-4. The working app changes only when the owner clicks **Keep it** or goes back to a version.
-5. Text is cleaned with `ProjectMemory.Redact` before it is logged. This catches common shapes of secrets, not all of them.
+4. A GitHub app is changed on a copy. `GitHubCode.Send` is the only code that pushes to such an app. It makes one new branch that starts with `devhub/`, never forces, and runs only after the owner agreed. `SourceFiles` decides which files an AI may see and change. A changed copy is built and tested on this PC before anybody reads its code.
+5. The working app changes only when the owner clicks **Keep it** or goes back to a version.
+6. Text is cleaned with `ProjectMemory.Redact` before it is logged. This catches common shapes of secrets, not all of them.
 
 `CommandService` is not a sandbox. A finished app has the owner's normal Windows permissions.

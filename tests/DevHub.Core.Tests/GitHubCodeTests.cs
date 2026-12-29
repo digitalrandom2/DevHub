@@ -21,7 +21,7 @@ public sealed class GitHubCodeTests : IDisposable
 
     private string[] Changes(Project project) => GitHubCode.Changes(GitHubCode.FolderOf(project)).Select(c => c.Name).ToArray();
 
-    private string Head() { using var repo = new Repository(_github.Folder); return repo.Head.Tip.Sha; }
+    private string Head() { using var repo = new Repository(_github.Place.Url); return repo.Branches["new-look"].Tip.Sha; }
 
     [Fact]
     public void An_app_comes_in_with_its_own_history_and_gets_newer_code()
