@@ -14,7 +14,7 @@ foreach ($i in 1..60) {
     Start-Sleep -Milliseconds 500
     $app.Refresh()
     if ($app.HasExited) { break }
-    if ($app.MainWindowTitle -eq 'Digital Random | DevHub') { $opened = $true; break }
+    if ($app.MainWindowTitle -match '^Digital Random \| DevHub \d') { $opened = $true; break }
 }
 if (-not $app.HasExited) { Stop-Process -Id $app.Id; $app.WaitForExit() }
 Remove-Item $env:DEVHUB_HOME -Recurse -Force -ErrorAction SilentlyContinue

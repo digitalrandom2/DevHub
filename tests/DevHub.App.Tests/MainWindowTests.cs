@@ -19,6 +19,12 @@ internal sealed class SampleGitHub(FolderRepository code) : IGitHubProjects
     public Task<string> ProposeAsync(string fullName, string branch, string into, string title, string text, CancellationToken cancel) =>
         Task.FromResult("https://github.com/sam/shop/pull/1");
 
+    public Task<bool> MergeAsync(string fullName, SentChange change, CancellationToken cancel)
+    {
+        code.Merge(change);
+        return Task.FromResult(true);
+    }
+
     private static readonly DateTimeOffset Day = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
 
     public Task<IReadOnlyList<GitHubProject>> ListAsync(CancellationToken cancel) => Task.FromResult<IReadOnlyList<GitHubProject>>(
@@ -341,26 +347,40 @@ public sealed class MainWindowTests
         Click(window, "TestAppButton", () => Assert.True(Find<Button>(window, "StopButton").IsVisible));
         NoProblem(window);
         Assert.Equal("Tests passed: 2. Failed: 0. Skipped: 1.\nWhy tests were skipped: Later", Find<TextBlock>(window, "GitHubResult").Text);
-        Click(window, "BuildAppButton");
+        string Next() => $"{Find<TextBlock>(window, "NextText").Text} [{Find<Button>(window, "NextButton").Content}]";
+        Assert.Contains("[Build the app]", Next());
+        Click(window, "NextButton");
         NoProblem(window);
+        Assert.Contains("[Open the app]", Next());
         Click(window, "OpenBuiltButton");
         NoProblem(window);
+        Assert.Contains("[Describe a change]", Next());
         Screenshot(window, "19-github-app-built");
         Assert.Contains("Last test: passed", Find<TextBlock>(window, "LastBuild").Text);
 
-        Assert.True(IsInPanel(window, "MakeChangeButton"));
+        InPanel(window, "MakeChangeButton");
 
         // A change is made on a copy, can be tried, and goes to GitHub on a branch of its own.
         Find<TextBox>(window, "AppChangeText").Text = "Refuse very large numbers";
         Click(window, "MakeChangeButton");
         NoProblem(window);
         Assert.Contains("What changed: Very large numbers are refused.", Find<TextBlock>(window, "ChangeFacts").Text);
-        Assert.True(IsInPanel(window, "TryChangeButton"));
+        InPanel(window, "TryChangeButton");
         Screenshot(window, "21-github-change");
-        Click(window, "TryChangeButton");
+        Assert.Contains("[Try the change]", Next());
+        Click(window, "NextButton");
         NoProblem(window);
-        Click(window, "SendChangeButton");
+        Assert.Contains("[Send to GitHub]", Next());
+        Click(window, "NextButton");
         Assert.Contains("as a pull request", Find<TextBlock>(window, "NoticeText").Text);
+        Assert.Contains("[Merge it into my app]", Next());
+        Screenshot(window, "22-github-sent");
+        Click(window, "NextButton");
+        NoProblem(window);
+        Assert.Contains("is merged", Find<TextBlock>(window, "GitHubResult").Text);
+        Assert.Equal(Visibility.Collapsed, Find<Border>(window, "SentBox").Visibility);
+        Assert.Contains("[Build the app]", Next());
+        Assert.Equal("Refuse very large numbers", Find<ListBox>(window, "Versions").Items.Cast<VersionRow>().First().Version.Name);
         Assert.Equal(Visibility.Collapsed, Find<Border>(window, "ChangeBox").Visibility);
         github.Commit("Shop/Stock.cs", "public static class Stock { public static int Add(int a, int b) => a - b; }", "Break it");
         Click(window, "GetNewestButton");
@@ -570,13 +590,13 @@ public sealed class MainWindowTests
         Assert.True(problems.Count == 0, $"{name}:\n{string.Join('\n', problems.Distinct())}");
     }
 
-    /// <summary>True when the owner sees the whole button without scrolling.</summary>
-    private static bool IsInPanel(MainWindow window, string button)
+    /// <summary>The owner sees the whole button without scrolling.</summary>
+    private static void InPanel(MainWindow window, string button)
     {
         window.UpdateLayout();
         var (panel, shown) = (Find<ScrollViewer>(window, "GitHubPanel"), Find<Button>(window, button));
         var box = shown.TransformToAncestor(panel).TransformBounds(new Rect(shown.RenderSize));
-        return box.Top >= -1 && box.Bottom <= panel.ActualHeight + 1;
+        Assert.True(box.Top >= -1 && box.Bottom <= panel.ActualHeight + 1, $"{button} is at {box.Top:0} to {box.Bottom:0}, and the panel shows {panel.ActualHeight:0}.");
     }
 
     private static bool IsScrolledAway(FrameworkElement element, FrameworkElement content)

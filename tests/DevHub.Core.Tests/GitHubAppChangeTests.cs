@@ -56,6 +56,13 @@ public sealed class GitHubAppChangeTests : IDisposable
             Proposed.Add($"{branch}|{into}|{title}|{text}");
             return Task.FromResult("https://github.com/sam/shop/pull/1");
         }
+        public bool Closed { get; set; }
+        public Task<bool> MergeAsync(string fullName, SentChange change, CancellationToken cancel)
+        {
+            if (Offline) throw new DevHubException("DevHub can't reach GitHub.", "Try again.");
+            if (!Closed) code.Merge(change);
+            return Task.FromResult(!Closed);
+        }
     }
 
     private GitHubAppChange Changes(ScriptedAi ai) => new(_work, ai, _account, _library.Memory);
@@ -96,6 +103,37 @@ public sealed class GitHubAppChangeTests : IDisposable
         Assert.Null(GitHubAppChange.Waiting(_project));
         Assert.Equal(before, RepoFile("Shop/Stock.cs"));
         Assert.Equal(0, _library.GetNewest(_project, _github.Place, default));
+
+        // It waits until it is merged, also when merging fails at first.
+        GitHubAppChange.ForgetMerged(_project);
+        var waiting = Assert.Single(GitHubAppChange.Sent(_project));
+        Assert.Equal((sent.Sha, change.Branch, "new-look"), (waiting.Version, waiting.Branch, waiting.Into));
+        _account.Offline = true;
+        await Assert.ThrowsAsync<DevHubException>(() => changes.MergeAsync(_project, waiting, null, default));
+        Assert.Single(GitHubAppChange.Sent(_project));
+        _account.Offline = false;
+        Assert.True(await changes.MergeAsync(_project, waiting, null, default));
+        Assert.Empty(GitHubAppChange.Sent(_project));
+        Assert.Equal(1, _library.GetNewest(_project, _github.Place, default));
+        Assert.Contains("checked(a + b)", RepoFile("Shop/Stock.cs"));
+    }
+
+    [Fact]
+    public async Task A_change_that_was_merged_or_closed_on_GitHub_itself_no_longer_waits()
+    {
+        var changes = Changes(new ScriptedAi(ShopChange.Good));
+        await changes.MakeAsync(_project, "Refuse very large numbers", null, default);
+        await changes.SendAsync(_project, null, default);
+        var sent = Assert.Single(GitHubAppChange.Sent(_project));
+        _account.Closed = true;
+        Assert.False(await changes.MergeAsync(_project, sent, null, default));
+        Assert.Empty(GitHubAppChange.Sent(_project));
+
+        File.WriteAllText(Path.Combine(_project.Folder, "sent.json"), System.Text.Json.JsonSerializer.Serialize(new[] { sent }));
+        _github.Merge(sent);
+        _library.GetNewest(_project, _github.Place, default);
+        GitHubAppChange.ForgetMerged(_project);
+        Assert.Empty(GitHubAppChange.Sent(_project));
     }
 
     [Fact]

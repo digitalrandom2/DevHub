@@ -8,16 +8,22 @@ namespace DevHub.Core;
 /// <param name="Base">The saved version it starts from.</param>
 /// <param name="Summary">What the AI says it did.</param>
 /// <param name="Tests">The result of the app's own tests, or null when it has none.</param>
-public sealed record AppChange(string Request, string Base, string Summary, IReadOnlyList<string> Files, string Program, TestReport? Tests, string Branch);
+/// <param name="Tried">True after the owner opened the changed app.</param>
+public sealed record AppChange(string Request, string Base, string Summary, IReadOnlyList<string> Files, string Program, TestReport? Tests, string Branch, bool Tried = false);
+
+/// <summary>A change that is on GitHub as a pull request and waits to be merged.</summary>
+/// <param name="Url">The page of its pull request.</param>
+/// <param name="Version">Exactly what was sent. Anything else is not merged.</param>
+public sealed record SentChange(string Title, string Url, string Branch, string Into, string Version);
 
 /// <summary>
 /// Changes a GitHub app on a separate copy in the project's "change" folder. The owner tries it there. Only when they agree
-/// is it sent, on a new branch with a pull request. The app's own code on this PC and its branches on GitHub are never changed.
+/// is it sent, on a new branch with a pull request. A branch of the app changes only when the owner merges that pull request.
 /// </summary>
 public sealed class GitHubAppChange(GitHubAppWork work, IReviewEngine ai, IGitHubProjects github, ProjectMemory memory)
 {
     public const string FolderName = "change";
-    private const string ChangeFile = "change.json";
+    private const string ChangeFile = "change.json", SentFile = "sent.json";
     private const int MaxRepairs = 3, MaxFiles = 15, SmallApp = 120_000, MaxText = 600_000;
 
     private static string Root(Project project) => Path.Combine(project.Folder, FolderName);
@@ -144,7 +150,9 @@ public sealed class GitHubAppChange(GitHubAppWork work, IReviewEngine ai, IGitHu
     /// <summary>Opens the changed app, so the owner can try it.</summary>
     public void Try(Project project)
     {
-        if (Waiting(project) is { } change) work.Start(project, Path.Combine(Root(project), "trial"), change.Program);
+        if (Waiting(project) is not { } change) return;
+        work.Start(project, Path.Combine(Root(project), "trial"), change.Program);
+        SafeFiles.WriteAllTextAtomic(Path.Combine(Root(project), ChangeFile), JsonSerializer.Serialize(change with { Tried = true }));
     }
 
     public void Discard(Project project)
@@ -165,14 +173,47 @@ public sealed class GitHubAppChange(GitHubAppWork work, IReviewEngine ai, IGitHu
         var title = change.Request.ReplaceLineEndings(" ");
         if (title.Length > 70) title = title[..67] + "...";
         var place = await github.PlaceAsync(link.FullName, cancel);
-        GitHubCode.Send(GitHubCode.FolderOf(project), Path.Combine(Root(project), "code"), change, title, place, cancel);
+        var version = GitHubCode.Send(GitHubCode.FolderOf(project), Path.Combine(Root(project), "code"), change, title, place, cancel);
         var tests = change.Tests is not { } t ? "This app has no tests that DevHub can run." : $"The app's own tests: {t.Passed} passed, {t.Failed} failed, {t.Skipped} skipped.";
         var url = await github.ProposeAsync(link.FullName, change.Branch, link.Branch, title,
             $"{change.Request}\n\n**What changed:** {change.Summary}\n\n{string.Concat(change.Files.Select(f => $"- `{f}`\n"))}\nIt builds. {tests}\n\nMade with DevHub and OpenAI's Codex. The owner could try it before it was sent. Nobody has read the code.", cancel);
         memory.Log(EventLevel.Info, "Change", $"Sent to GitHub: {url}", project.Id);
+        Save(project, [.. Sent(project).Where(s => s.Url != url), new SentChange(title, url, change.Branch, link.Branch, version)]);
         try { SafeFiles.DeleteFolder(Root(project)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { File.Delete(Path.Combine(Root(project), ChangeFile)); } // The rest goes with the next change.
         return url;
+    }
+
+    /// <summary>The changes that were sent and not merged from here yet, oldest first.</summary>
+    public static IReadOnlyList<SentChange> Sent(Project project)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<List<SentChange>>(File.ReadAllText(Path.Combine(project.Folder, SentFile)))?
+                .Where(s => s is { Title: not null, Url: not null, Branch: not null, Into: not null, Version: not null }).ToList() ?? [];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return []; }
+    }
+
+    private static void Save(Project project, IReadOnlyList<SentChange> sent) =>
+        SafeFiles.WriteAllTextAtomic(Path.Combine(project.Folder, SentFile), JsonSerializer.Serialize(sent));
+
+    /// <summary>Merges a sent change on GitHub. Returns false when it was closed there instead. Either way it no longer waits.</summary>
+    public async Task<bool> MergeAsync(Project project, SentChange change, IProgress<string>? progress, CancellationToken cancel)
+    {
+        progress?.Report("Merging the change on GitHub");
+        var merged = await github.MergeAsync(project.GitHub!.FullName, change, cancel);
+        memory.Log(EventLevel.Info, "Change", $"{(merged ? "Merged" : "Closed on GitHub, not merged")}: {change.Url}", project.Id);
+        Save(project, Sent(project).Where(s => s.Url != change.Url).ToList());
+        return merged;
+    }
+
+    /// <summary>Forgets sent changes that the newest code already has, such as after a merge on GitHub's own page.</summary>
+    public static void ForgetMerged(Project project)
+    {
+        var sent = Sent(project);
+        var waiting = sent.Where(s => !GitHubCode.Includes(GitHubCode.FolderOf(project), s.Version)).ToList();
+        if (waiting.Count < sent.Count) Save(project, waiting);
     }
 }
 

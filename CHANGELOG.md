@@ -2,7 +2,13 @@
 
 Newest first. The version is set in `Directory.Build.props`.
 
-## 0.6.1 (in review)
+## 0.7.0 (in review)
+
+- **What to do next.** The page of a GitHub app shows the next step at the top, with its button: get the code, build, open, try a change, send it or merge it.
+- **Merge it into my app.** A sent change is merged from DevHub, which then gets the newest code. DevHub asks first, and merges only exactly what was sent, only when it still fits and GitHub's automatic tests, if there are any, have passed.
+- The window's title shows the version.
+
+## 0.6.1
 
 - **Make this change** is next to its text box, and a finished change comes into view by itself. On the owner's screen the button was hidden below the edge.
 - A large window gives the page of a GitHub app more room.

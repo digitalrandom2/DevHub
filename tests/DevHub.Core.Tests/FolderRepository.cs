@@ -33,6 +33,15 @@ public sealed class FolderRepository
         repo.Network.Push(github, repo.Branches.Where(b => !b.IsRemote).Select(b => $"{b.CanonicalName}:{b.CanonicalName}"));
     }
 
+    /// <summary>Merges a sent change, as GitHub would, and gives the owner's folder the newest code.</summary>
+    public void Merge(SentChange change)
+    {
+        using (var github = new Repository(Place.Url)) github.Refs.UpdateTarget($"refs/heads/{change.Into}", change.Version);
+        using var repo = new Repository(Folder);
+        Commands.Fetch(repo, "github", [$"+refs/heads/{change.Into}:refs/remotes/github/{change.Into}"], null, null);
+        repo.Reset(ResetMode.Hard, repo.Lookup<Commit>(change.Version));
+    }
+
     /// <summary>Adds a real small app with tests: two pass and one is skipped.</summary>
     public void AddShop()
     {

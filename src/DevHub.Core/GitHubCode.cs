@@ -97,8 +97,9 @@ public static class GitHubCode
     /// <summary>
     /// The only place that sends code to an app's repository. It makes one new commit without touching the files on this PC,
     /// and sends it to a new branch whose name starts with "devhub/". It never forces, so nothing on GitHub can be replaced.
+    /// Returns the new version.
     /// </summary>
-    internal static void Send(string folder, string changedCode, AppChange change, string title, BackupPlace place, CancellationToken cancel)
+    internal static string Send(string folder, string changedCode, AppChange change, string title, BackupPlace place, CancellationToken cancel)
     {
         if (!change.Branch.StartsWith("devhub/", StringComparison.Ordinal)) throw new ArgumentException("A change goes to a branch of its own.", nameof(change));
         try
@@ -129,6 +130,7 @@ public static class GitHubCode
                 OnPushStatusError = error => refused = error.Message,
             });
             if (refused is not null) throw new DevHubException($"GitHub refused the change: {refused}", "The change is still here. Try again later.");
+            return repo.Refs[saved].TargetIdentifier;
         }
         catch (LibGit2SharpException) when (cancel.IsCancellationRequested)
         {
@@ -138,6 +140,14 @@ public static class GitHubCode
         {
             throw new DevHubException($"The change couldn't be sent: {e.Message}", "It is still here. Check your internet connection, then try again.", inner: e);
         }
+    }
+
+    /// <summary>True when the code on this PC already includes this version.</summary>
+    internal static bool Includes(string folder, string version)
+    {
+        if (!Repository.IsValid(folder)) return false;
+        using var repo = new Repository(folder);
+        return repo.Lookup<Commit>(version) is { } commit && repo.ObjectDatabase.CalculateHistoryDivergence(repo.Head.Tip, commit).BehindBy == 0;
     }
 
     private static FetchOptions Options(BackupPlace place, CancellationToken cancel) => new()
