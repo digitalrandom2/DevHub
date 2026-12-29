@@ -22,6 +22,19 @@ internal static class Prompts
           Include exact behaviour, for example "Selling 3 of 10 cups leaves 7 in stock" or "Items are still there after the app is closed".
         """;
 
+    /// <summary>Added to the plan when Claude leads. The helpers that can work now follow after it.</summary>
+    public const string Lead = """
+
+
+        You also lead a team. The JSON object has one more part, which says who does each job:
+          "team": {"checks": "...", "logic": "...", "window": "..."}
+        - checks: write the tests that prove the promises. logic: write the calculations and the saving. window: write the screen.
+        - Write "claude" for a job you do yourself. The owner trusts you first and Codex second.
+        - Give a job to a helper only when you expect it to do that job well. This saves the owner's limit on you.
+        - You review what helpers made, and take over a job that a helper can't finish.
+        Your helpers now:
+        """;
+
     private const string Common = """
         You write C# 14 for .NET 10 in a small Windows desktop app. The namespace is MyApp.
         Never use files, the network, other programs, reflection or extra packages.

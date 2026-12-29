@@ -142,6 +142,13 @@ public sealed partial class ProjectMemory(Database database)
         Changed?.Invoke();
     }
 
+    /// <summary>Changes who does a step.</summary>
+    public void SetAgent(string id, string agent)
+    {
+        database.Execute("UPDATE tasks SET agent = $agent WHERE id = $id", ("$agent", agent), ("$id", id));
+        Changed?.Invoke();
+    }
+
     /// <summary>The steps of the newest builds, newest build first.</summary>
     public IReadOnlyList<ProjectTask> Tasks(string projectId, int limit = 100) => database.Read(
         """

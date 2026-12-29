@@ -11,7 +11,7 @@ public enum FactState { Good, Missing, Optional, Unknown }
 public sealed record SystemFact(string Id, string Name, FactState State, string Found, string? Next = null, string? Link = null);
 
 /// <summary>Looks at this PC. It only reads: it installs and changes nothing.</summary>
-public sealed class SystemCheck(IAiEngine ai, IReviewEngine codex, AppToolchain tools, CommandService commands, ICredentialStore passwords, string projectsFolder)
+public sealed class SystemCheck(IAiEngine ai, IReviewEngine codex, IReviewEngine claude, AppToolchain tools, CommandService commands, ICredentialStore passwords, string projectsFolder)
 {
     private const long SpaceWanted = 5L * 1024 * 1024 * 1024;
 
@@ -29,6 +29,8 @@ public sealed class SystemCheck(IAiEngine ai, IReviewEngine codex, AppToolchain 
         facts.Add(await TryAsync("node", "Node.js (only for Electron apps)", FactState.Optional, "Installed", () => ElectronApp.FindAsync(commands, cancel), cancel));
         progress?.Report("Looking for Codex");
         facts.Add(await CodexAsync(cancel));
+        progress?.Report("Looking for Claude Code");
+        facts.Add(await ClaudeAsync(cancel));
         return facts;
     }
 
@@ -43,7 +45,10 @@ public sealed class SystemCheck(IAiEngine ai, IReviewEngine codex, AppToolchain 
     }
 
     public Task<SystemFact> CodexAsync(CancellationToken cancel) =>
-        TryAsync("codex", "Reviewer (Codex)", FactState.Optional, "Signed in with your ChatGPT account", () => codex.EnsureReadyAsync(cancel), cancel);
+        TryAsync("codex", "Codex", FactState.Optional, "Signed in with your ChatGPT account", () => codex.EnsureReadyAsync(cancel), cancel);
+
+    public Task<SystemFact> ClaudeAsync(CancellationToken cancel) =>
+        TryAsync("claude", "Claude Code", FactState.Optional, "Signed in with your Claude account", () => claude.EnsureReadyAsync(cancel), cancel);
 
     private static async Task<SystemFact> TryAsync(string id, string name, FactState otherwise, string good, Func<Task> check, CancellationToken cancel)
     {

@@ -6,11 +6,13 @@ using DevHub.Core;
 
 Console.OutputEncoding = Encoding.UTF8;
 var codex = args.Contains("--codex");
-args = args.Where(a => a != "--codex").ToArray();
+var claude = args.Contains("--claude");
+args = args.Where(a => a is not ("--codex" or "--claude")).ToArray();
 if (args is not [var output, ..] || Directory.Exists(output))
 {
-    Console.WriteLine("Usage: dotnet run --project tools/DevHub.Trial -- <new folder> [part of an app name] [--codex]");
+    Console.WriteLine("Usage: dotnet run --project tools/DevHub.Trial -- <new folder> [part of an app name] [--codex] [--claude]");
     Console.WriteLine("--codex lets Codex review and fix each app, using your ChatGPT plan.");
+    Console.WriteLine("--claude lets Claude lead, using your Claude plan. With --codex it can also give jobs to Codex.");
     return 2;
 }
 
@@ -27,8 +29,20 @@ if (args is not [var output, ..] || Directory.Exists(output))
 using var ai = new LocalAiEngine();
 var tools = new AppToolchain();
 var jobs = new Jobs();
-var builder = new AppBuilder(ai, tools) { Jobs = jobs, Reviewer = codex ? new CodexEngine() : null };
-Console.WriteLine($"Model: {await ai.FindModelAsync(default)}");
+var team = AiTeam.Of(Agents.Magnitude, ai, codex ? new CodexEngine() : null);
+if (claude)
+{
+    var helpers = new List<Worker>();
+    if (codex) helpers.Add(new(Agents.Codex, new CodexEngine()));
+    try { await ai.FindModelAsync(default); helpers.Add(new(Agents.Magnitude, ai)); }
+    catch (DevHubException e) { Console.WriteLine($"Without Magnitude: {e.Message}"); }
+    team = new AiTeam(new(Agents.Claude, new ClaudeEngine()), helpers);
+}
+else
+{
+    Console.WriteLine($"Model: {await ai.FindModelAsync(default)}");
+}
+var builder = new AppBuilder(team, tools) { Jobs = jobs };
 Directory.CreateDirectory(output);
 var passed = 0;
 var chosen = apps.Where(a => args.Length < 2 || a.Name.Contains(args[1])).ToList();
@@ -42,6 +56,7 @@ foreach (var (name, idea) in chosen)
         var plan = await builder.PlanAsync(idea, null, default);
         Console.WriteLine($"Plan: {plan.Name} - {plan.Summary}");
         foreach (var promise in plan.Promises) Console.WriteLine($"  * {promise}");
+        if (plan.Team is not null) Console.WriteLine($"Team: {string.Join(", ", plan.Team.Select(t => $"{t.Key}: {t.Value}"))}");
         AppBuilder.Prepare(draft, idea, plan);
         var report = await builder.BuildAsync(draft, new Steps(), default);
         passed++;

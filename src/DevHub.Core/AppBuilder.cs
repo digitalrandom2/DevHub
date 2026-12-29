@@ -9,7 +9,8 @@ namespace DevHub.Core;
 
 /// <summary>What the owner approves before anything is built.</summary>
 /// <param name="Promises">What the finished app must do. Each one gets at least one check.</param>
-public sealed record AppPlan(string Name, string Summary, string Screen, IReadOnlyList<string> Promises);
+/// <param name="Team">Which AI does each job, when the leader has helpers.</param>
+public sealed record AppPlan(string Name, string Summary, string Screen, IReadOnlyList<string> Promises, IReadOnlyDictionary<string, string>? Team = null);
 
 /// <remarks>The numbers are saved in projects, so new stages go at the end.</remarks>
 public enum BuildStage { Planned, ChecksLocked, LogicPasses, Finished, WindowWorks }
@@ -34,17 +35,17 @@ public sealed record BuildReport(int Repairs, IReadOnlyList<CheckResult> Checks,
 ///      fail, because a check that passes with no code behind it proves nothing. Then they are locked.
 ///   2. The AI writes the logic until every check passes.
 ///   3. The AI writes the window until it builds and opens.
-///   4. If the owner turned it on, a second AI reviews the app and fixes what it finds. The checks can't
+///   4. If the team has a second AI, one of them reviews the app and fixes what it finds. The checks can't
 ///      see the window, so this catches mistakes such as a list that hides some items.
 ///
-/// The AI only returns file contents. This class decides which files it may change in each step.
+/// The team says who does each step. The AIs only return file contents. This class decides which files it may change in each step.
 /// </summary>
-public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
+public sealed partial class AppBuilder(AiTeam team, AppToolchain tools)
 {
     private const int MaxRepairs = 3;
 
-    /// <summary>Reviews each finished app, or null for no review.</summary>
-    public IAiEngine? Reviewer { get; set; }
+    /// <summary>Who does the work. The owner can choose another leader between two jobs.</summary>
+    public AiTeam Team { get; set; } = team;
 
     /// <summary>Receives the result of each job when it ends, also when it fails.</summary>
     public IProgress<JobResult>? Jobs { get; init; }
@@ -75,20 +76,22 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
         await tools.EnsureReadyAsync(cancel);
         progress?.Report("Thinking about your idea. The first time can take a few minutes while the AI loads.");
         var problem = "";
+        var instructions = Team.Helpers.Count == 0 ? Prompts.Plan
+            : Prompts.Plan + Prompts.Lead + string.Concat(Team.Helpers.Select(h => $"\n- {h.Agent.Id}: {h.Agent.Strengths}"));
         var problems = new List<string>();
         var watch = Stopwatch.StartNew();
         for (var attempt = 0; attempt <= MaxRepairs; attempt++)
         {
             try
             {
-                var answer = await ai.AskAsync(Prompts.Plan, $"The owner's idea:\n{idea}{problem}", null, cancel);
+                var answer = await Team.Leader.Engine.AskAsync(instructions, $"The owner's idea:\n{idea}{problem}", null, cancel);
                 var (start, end) = (answer.IndexOf('{'), answer.LastIndexOf('}'));
                 var plan = end > start && start >= 0 ? JsonSerializer.Deserialize<AppPlan>(answer[start..(end + 1)], Json) : null;
                 if (plan is { Name.Length: > 0, Summary.Length: > 0, Screen.Length: > 0, Promises.Count: >= 2 and <= 6 }
                     && plan.Promises.All(p => !string.IsNullOrWhiteSpace(p)))
                 {
                     Jobs?.Report(new JobResult("planning", true, watch.Elapsed, problems));
-                    return plan;
+                    return Team.Accept(plan);
                 }
                 problem = "\n\nYour last answer was missing a part. Fill in name, summary, screen and 2 to 6 promises.";
             }
@@ -154,16 +157,28 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
             BuildStage.WindowWorks => [BuildRecord.Checks, BuildRecord.Logic, BuildRecord.Window],
             _ => [],
         };
-        var reviewer = state is { Sample: true, Change: null } ? null : Reviewer;
-        Record?.Begin(state, reviewer is not null, finished);
+        var reviewer = state is { Sample: true, Change: null } ? null : Team.ReviewerFor(state.Plan);
+        Record?.Begin(state, Team, reviewer, finished);
         Task<T> Step<T>(string key, Func<Task<T>> work) => Record is null ? work() : Record.StepAsync(key, work);
+        // One job of the plan. The leader does it when the helper that got it can't.
+        Task<int> Job(string key, string name, string instructions, string[] writable, string[] readable, Func<Task<string?>> test) => Step(key, async () =>
+        {
+            var worker = Team.For(key, state.Plan);
+            try { return await WorkAsync(worker.Engine, name, draft, instructions, Describe(state), writable, readable, test, progress, cancel); }
+            catch (DevHubException e) when (worker != Team.Leader)
+            {
+                progress?.Report($"{Team.Leader.Agent.Name} is taking over this step");
+                Record?.TakeOver(key, worker.Agent.Name, Team.Leader.Agent.Name, e.Message);
+                return 1 + await WorkAsync(Team.Leader.Engine, name, draft, instructions, Describe(state), writable, readable, test, progress, cancel);
+            }
+        });
         var repairs = 0;
         IReadOnlyList<CheckResult> results = [];
 
         if (state.Stage == BuildStage.Planned)
         {
             progress?.Report("Writing the checks your app must pass");
-            repairs += await Step(BuildRecord.Checks, () => WorkAsync(ai, "writing checks", draft, Prompts.Checks, Describe(state), [Logic, Checks], [], async () =>
+            repairs += await Job(BuildRecord.Checks, "writing checks", Prompts.Checks, [Logic, Checks], [], async () =>
             {
                 var (build, checks) = await tools.CheckAsync(draft, cancel);
                 if (!build.Passed) return build.Problems;
@@ -173,7 +188,7 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
                 return hollow.Count > 0
                     ? $"These checks pass although the logic is still empty: {string.Join(", ", hollow)}. Every method in AppLogic must only throw NotImplementedException, and every check must call it."
                     : null;
-            }, progress, cancel));
+            });
             SaveState(draft, state = state with { Stage = BuildStage.ChecksLocked });
         }
 
@@ -182,7 +197,7 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
             progress?.Report(state.Change is null ? "Building how your app works" : "Changing how your app works");
             try
             {
-                repairs += await Step(BuildRecord.Logic, () => WorkAsync(ai, "writing logic", draft, Prompts.Logic, Describe(state), [Logic], [Checks], async () =>
+                repairs += await Job(BuildRecord.Logic, "writing logic", Prompts.Logic, [Logic], [Checks], async () =>
                 {
                     var (build, checks) = await tools.CheckAsync(draft, cancel);
                     results = checks;
@@ -190,7 +205,7 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
                     var failed = checks.Where(c => !c.Passed).ToList();
                     return failed.Count == 0 ? null : string.Join('\n', failed.Select(c =>
                         $"{c.Name} failed (promise {c.Promise}: {state.Plan.Promises.ElementAtOrDefault(c.Promise - 1)}): {c.Problem}"));
-                }, progress, cancel));
+                });
             }
             catch (GaveUpException) when (state.Change is null)
             {
@@ -204,14 +219,14 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
         if (state.Stage == BuildStage.LogicPasses)
         {
             progress?.Report(state.Change is null ? "Building the window" : "Changing the window");
-            repairs += await Step(BuildRecord.Window, () => WorkAsync(ai, "building the window", draft, Prompts.Window, Describe(state), [WindowLayout, WindowCode], [Logic], async () =>
+            repairs += await Job(BuildRecord.Window, "building the window", Prompts.Window, [WindowLayout, WindowCode], [Logic], async () =>
             {
                 var build = await tools.BuildAppAsync(draft, cancel);
                 if (!build.Passed) return build.Problems;
                 progress?.Report("Opening your app to make sure it starts");
                 var open = await tools.OpenOnceAsync(draft, cancel);
                 return open.Passed ? null : open.Problems;
-            }, progress, cancel));
+            });
             SaveState(draft, state = state with { Stage = BuildStage.WindowWorks });
         }
 
@@ -246,16 +261,17 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
     /// Lets the reviewer look for faults and fix them in a copy. The working app changes only when the fixed copy
     /// passes everything, and a review that fails never stops an app that already works.
     /// </summary>
-    private async Task<string> ReviewAsync(IAiEngine reviewer, string draft, BuildState state, IProgress<string>? progress, CancellationToken cancel)
+    private async Task<string> ReviewAsync(Worker reviewer, string draft, BuildState state, IProgress<string>? progress, CancellationToken cancel)
     {
+        var name = reviewer.Agent.Name;
         string[] files = [Logic, WindowLayout, WindowCode];
         var watch = Stopwatch.StartNew();
         IReadOnlyList<string> faults;
-        progress?.Report("Codex is reviewing your app");
+        progress?.Report($"{name} is reviewing your app");
         try
         {
             var request = Describe(state) + string.Concat(files.Select(f => $"\n\nFILE: {f}\n```\n{File.ReadAllText(Path.Combine(draft, f))}\n```"));
-            var answer = await reviewer.AskAsync(Prompts.Review, request, null, cancel);
+            var answer = await reviewer.Engine.AskAsync(Prompts.Review, request, null, cancel);
             var (start, end) = (answer.IndexOf('{'), answer.LastIndexOf('}'));
             faults = (start >= 0 && end > start ? JsonSerializer.Deserialize<Findings>(answer[start..(end + 1)], Json)?.Faults : null)
                 ?? throw new JsonException("no list of faults");
@@ -265,18 +281,18 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
         catch (Exception e) when (e is DevHubException or JsonException)
         {
             Jobs?.Report(new JobResult("reviewing", false, watch.Elapsed, [e.Message]));
-            return $"Codex couldn't review this app. {(e is DevHubException ? e.Message : "Its answer couldn't be read.")}";
+            return $"{name} couldn't review this app. {(e is DevHubException ? e.Message : "Its answer couldn't be read.")}";
         }
-        if (faults.Count == 0) return "Codex reviewed the app and found nothing to fix.";
+        if (faults.Count == 0) return $"{name} reviewed the app and found nothing to fix.";
 
         var list = string.Concat(faults.Select(f => $"\n- {f}"));
-        progress?.Report(faults.Count == 1 ? "Codex is fixing 1 problem it found" : $"Codex is fixing {faults.Count} problems it found");
+        progress?.Report(faults.Count == 1 ? $"{name} is fixing 1 problem it found" : $"{name} is fixing {faults.Count} problems it found");
         var copy = Directory.CreateTempSubdirectory("devhub-review-").FullName;
         try
         {
             RestoreTemplate(copy);
             foreach (var file in files.Append(Checks)) SafeFiles.WriteAllTextAtomic(Path.Combine(copy, file), File.ReadAllText(Path.Combine(draft, file)));
-            await WorkAsync(reviewer, "fixing", copy, Prompts.Fix, $"{Describe(state)}\n\nA reviewer found these faults. Fix them, and change nothing else:{list}", files, [Checks], async () =>
+            await WorkAsync(reviewer.Engine, "fixing", copy, Prompts.Fix, $"{Describe(state)}\n\nA reviewer found these faults. Fix them, and change nothing else:{list}", files, [Checks], async () =>
             {
                 var (build, checks) = await tools.CheckAsync(copy, cancel);
                 if (!build.Passed) return build.Problems;
@@ -288,11 +304,11 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
                 return open.Passed ? null : open.Problems;
             }, progress, cancel);
             foreach (var file in files) SafeFiles.WriteAllTextAtomic(Path.Combine(draft, file), File.ReadAllText(Path.Combine(copy, file)));
-            return $"Codex found these problems and has already fixed them:{list}";
+            return $"{name} found these problems and has already fixed them:{list}";
         }
         catch (DevHubException e)
         {
-            return $"Codex found these problems but couldn't fix them. {(e is GaveUpException ? "" : e.Message)}{list}";
+            return $"{name} found these problems but couldn't fix them. {(e is GaveUpException ? "" : e.Message)}{list}";
         }
         finally
         {

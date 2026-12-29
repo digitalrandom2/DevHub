@@ -30,8 +30,9 @@ public enum EventLevel { Info, Warning, Error }
 public sealed record AuditEvent(DateTimeOffset At, EventLevel Level, string Kind, string Text, string? ProjectId = null);
 
 /// <summary>An AI or program that can do work, and what it is able to do.</summary>
+/// <param name="Strengths">What it is good and bad at, for the AI that shares out the work.</param>
 /// <param name="SendsDataOut">True when a project's code leaves this PC.</param>
-public sealed record Agent(string Id, string Name, string Job, bool SendsDataOut, bool CanRunCommands = false);
+public sealed record Agent(string Id, string Name, string Job, bool SendsDataOut, bool CanRunCommands = false, string Strengths = "");
 
 /// <summary>Whether DevHub may run one kind of command.</summary>
 public sealed record ToolPermission(string Command, string Why, bool Allowed);

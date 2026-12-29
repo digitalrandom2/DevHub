@@ -28,9 +28,11 @@ The status says what was really tested. **Tested** means an automatic test on Wi
 | Test, build and open existing GitHub apps made with .NET | 0.4 | Tested with a small made-up app. The owner tested, built and opened a real app on 2026-12-29 |
 | Change a GitHub app made with .NET and send it as a pull request | 0.5 | Tested with prepared answers and a folder in place of GitHub. **Owner check open** |
 | Test, build, open and change GitHub apps made with Electron | 0.6 | Tested with a small made-up app, and practice data with the real Electron. The owner tested, built and opened a real app on 2026-12-29. The owner changed it with the real Codex and sent a pull request the same day |
-| Merge a sent change from DevHub | 0.7 | Tested with prepared answers in place of GitHub. **Owner check open** |
+| Merge a sent change from DevHub | 0.7 | Tested with prepared answers in place of GitHub. The owner merged a real change on 2026-12-29 |
 | The next step at the top of a GitHub app | 0.7 | Tested |
 | Test or build GitHub apps of other kinds | | Not available. DevHub says so |
-| Claude Code as a reviewer | | Not available. DevHub says so |
+| Choose Claude, Codex or Magnitude to do the work | 0.8 | Tested with prepared answers. **Owner check open** |
+| Claude leads: shares out jobs, reviews, takes over | 0.8 | Tested with prepared answers. The real Claude Code accepted DevHub's options, but was not signed in. **Owner check open** |
+| Codex plans and builds new apps | 0.8 | Tested with prepared answers. **Owner check open** |
 | Installer for DevHub or for finished apps | | Not available. DevHub says so |
 | Automatic backup | | Not available |

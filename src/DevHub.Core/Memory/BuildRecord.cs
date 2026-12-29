@@ -7,17 +7,19 @@ public sealed class BuildRecord(ProjectMemory memory, string projectId)
 
     private readonly Dictionary<string, string> _ids = [];
 
+    /// <param name="team">Who does the steps.</param>
+    /// <param name="reviewer">Who reviews, or null for no review.</param>
     /// <param name="finished">Steps that an earlier try already finished.</param>
-    internal void Begin(BuildState state, bool reviewed, IReadOnlyCollection<string> finished)
+    internal void Begin(BuildState state, AiTeam team, Worker? reviewer, IReadOnlyCollection<string> finished)
     {
         memory.SetFeatures(projectId, state.Plan.Promises);
         memory.SetStatus(projectId, FeatureStatus.InDevelopment);
         (string Key, string Title, string Agent, string[] Needs)[] steps =
         [
-            (Checks, "Write the checks", Agents.Magnitude.Name, []),
-            (Logic, "Build how the app works", Agents.Magnitude.Name, [Checks]),
-            (Window, "Build the window", Agents.Magnitude.Name, [Logic]),
-            (Review, "Review and fix", Agents.Codex.Name, [Window]),
+            (Checks, "Write the checks", team.For(Checks, state.Plan).Agent.Name, []),
+            (Logic, "Build how the app works", team.For(Logic, state.Plan).Agent.Name, [Checks]),
+            (Window, "Build the window", team.For(Window, state.Plan).Agent.Name, [Logic]),
+            (Review, "Review and fix", (reviewer?.Agent ?? Agents.Codex).Name, [Window]),
             (Proof, "Run every check on the finished app", Agents.DevHub.Name, [Window, Review]),
         ];
         _ids.Clear();
@@ -25,8 +27,8 @@ public sealed class BuildRecord(ProjectMemory memory, string projectId)
         var run = ProjectMemory.NewId();
         memory.AddTasks(projectId, steps.Select(s => new ProjectTask(
             _ids[s.Key], run, s.Title, s.Needs.Select(n => _ids[n]).ToList(), s.Agent,
-            finished.Contains(s.Key) || (s.Key == Review && !reviewed) ? TaskState.Skipped : TaskState.Waiting,
-            Problem: finished.Contains(s.Key) ? "Already finished." : s.Key == Review && !reviewed ? "Not needed, or Codex is turned off." : null)).ToList());
+            finished.Contains(s.Key) || (s.Key == Review && reviewer is null) ? TaskState.Skipped : TaskState.Waiting,
+            Problem: finished.Contains(s.Key) ? "Already finished." : s.Key == Review && reviewer is null ? "Not needed, or no second AI is turned on." : null)).ToList());
         memory.Log(EventLevel.Info, "Build", state.Change is null ? $"Started building {state.Plan.Name}" : $"Started a change: {state.Change}", projectId);
     }
 
@@ -49,6 +51,13 @@ public sealed class BuildRecord(ProjectMemory memory, string projectId)
         }
     }
 
+    /// <summary>The leader does a step that a helper couldn't finish.</summary>
+    internal void TakeOver(string key, string helper, string leader, string problem)
+    {
+        memory.SetAgent(_ids[key], leader);
+        memory.Log(EventLevel.Warning, "Build", $"{leader} took over from {helper}: {problem}", projectId);
+    }
+
     internal void Prove(IReadOnlyList<CheckResult> results)
     {
         memory.AddChecks(projectId, results);
@@ -60,6 +69,11 @@ public sealed class BuildRecord(ProjectMemory memory, string projectId)
 public static class Agents
 {
     public static readonly Agent DevHub = new("devhub", "DevHub", "Runs builds and checks", SendsDataOut: false, CanRunCommands: true);
-    public static readonly Agent Magnitude = new("magnitude", "Magnitude", "Plans and builds apps", SendsDataOut: false);
-    public static readonly Agent Codex = new("codex", "Codex", "Reviews and fixes finished apps", SendsDataOut: true);
+    public static readonly Agent Magnitude = new("magnitude", "Magnitude", "Plans and builds small apps", SendsDataOut: false,
+        Strengths: "a small free AI on this PC. It can write simple checks and simple logic. It is weak at windows and at anything with many rules.");
+    public static readonly Agent Codex = new("codex", "Codex", "Builds, changes and reviews apps", SendsDataOut: true,
+        Strengths: "a strong AI for all three jobs. It uses the owner's ChatGPT plan, which has its own limit.");
+    public static readonly Agent Claude = new("claude", "Claude", "Plans, builds and changes apps, and leads the others", SendsDataOut: true);
+
+    public static string NameOf(string id) => new[] { Magnitude, Codex, Claude }.FirstOrDefault(a => a.Id == id)?.Name ?? id;
 }

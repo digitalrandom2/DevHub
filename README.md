@@ -15,14 +15,15 @@ DevHub will let someone who has never written code turn an idea, in English or K
 | Import a folder or ZIP, save a project as one ZIP | Built |
 | Free local AI, plan, locked checks, build and repair | Built |
 | Codex as an optional reviewer, using your ChatGPT plan | Built |
+| Choosing Claude, Codex or Magnitude to do the work, with Claude leading the others | Built. Still to be tried with the real Claude |
 | Private backup to GitHub | Works with the owner's account |
 | Bringing everything back on a new PC | Built. Still to be tried on a real second PC |
 | Seeing existing GitHub apps and bringing them in | Works with the owner's account |
 | Testing and building existing GitHub apps made with .NET | Works with a real app |
 | Testing, building and changing existing GitHub apps made with Electron | Works with a real app |
-| Merging a sent change from DevHub | Built. Still to be tried with a real app |
+| Merging a sent change from DevHub | Works with a real app |
 | Changing existing GitHub apps, with a pull request for each change | Works with a real app |
-| Claude Code as a second reviewer, automatic backup, installer | Not started |
+| Automatic backup, installer | Not started |
 
 More detail: [feature registry](docs/FEATURE_REGISTRY.md), [changelog](CHANGELOG.md), [test report](docs/TEST_REPORT.md).
 
@@ -30,9 +31,11 @@ You describe an app, DevHub shows a plan, and after you agree the AI on your own
 
 To see how it works without any AI, click **Add the sample project** on the Home page.
 
-To build your own apps you need two free programs:
+To build your own apps you need Microsoft's SDK and one of the three AIs:
 
-- [Magnitude](https://magnitude.dev) with a model installed, open while DevHub works.
+- [Magnitude](https://magnitude.dev) with a model installed, open while DevHub works. Free.
+- [Claude Code](https://code.claude.com/docs/en/setup), signed in with a paid Claude plan. In PowerShell: `claude auth login`.
+- Codex, which comes with the ChatGPT app, signed in with a ChatGPT plan.
 - Microsoft's [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). DevHub tells you if it is missing.
 
 ## Get the app

@@ -1,9 +1,10 @@
 # Test report
 
-Version 0.6.0. Automatic tests run on GitHub's Windows computers for every pull request: [all runs](https://github.com/digitalrandom2/DevHub/actions/workflows/test.yml).
+Version 0.8.0. Automatic tests run on GitHub's Windows computers for every pull request: [all runs](https://github.com/digitalrandom2/DevHub/actions/workflows/test.yml).
 
 | Commit | Where | Result |
 | --- | --- | --- |
+| 0.8.0, before the pull request | Linux, by the developer | 156 core tests passed. The window can't run there |
 | `398ee3f` (0.6.1) | Windows, GitHub Actions | 132 core tests and 3 window tests passed, and `DevHub.exe` opened |
 | `ee12843` (0.6.0) | Windows, GitHub Actions | 132 core tests and 3 window tests passed, and `DevHub.exe` opened |
 | `e467dcb` (0.5.0) | Windows, GitHub Actions | 126 core tests and 3 window tests passed, and `DevHub.exe` opened |
@@ -31,11 +32,12 @@ The window tests visit the pages in English with light colors, and in Khmer with
 
 ## Tried by the owner
 
-On 2026-12-29, on the owner's Windows 11 PC: a backup of two projects to a real private repository, the first start of 0.3.0 with the settings and projects of 0.1, and bringing in one real GitHub app. The same app was tested, built and opened with 0.4.0. A real Electron app was brought in, tested (67 passed), built and opened with practice data with 0.6.0. The real Codex then changed one line of it, its tests passed, and DevHub sent the pull request.
+On 2026-12-29, on the owner's Windows 11 PC: a backup of two projects to a real private repository, the first start of 0.3.0 with the settings and projects of 0.1, and bringing in one real GitHub app. The same app was tested, built and opened with 0.4.0. A real Electron app was brought in, tested (67 passed), built and opened with practice data with 0.6.0. The real Codex then changed one line of it, its tests passed, and DevHub sent the pull request. With 0.7.0 the owner merged that change with the button in DevHub.
 
 ## Not covered
 
-- Merging from DevHub (0.7.0) was tried with prepared answers, not with the real GitHub.
+- Claude has not answered a real question from DevHub yet. The tests use a script in its place. Which jobs Claude gives away, and how good the apps are, is not known yet.
+- Codex has not planned or built a whole app from DevHub yet.
 - The free AI and Codex answer from a script in these tests. They were tried for real with version 0.1 on the owner's PC, not with 0.2.
 - Khmer wording was not checked by a person who reads Khmer.
 - The pictures were checked by the tests, not looked at by a person.

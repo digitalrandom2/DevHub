@@ -9,7 +9,8 @@ namespace DevHub.Core;
 /// <param name="Summary">What the AI says it did.</param>
 /// <param name="Tests">The result of the app's own tests, or null when it has none.</param>
 /// <param name="Tried">True after the owner opened the changed app.</param>
-public sealed record AppChange(string Request, string Base, string Summary, IReadOnlyList<string> Files, string Program, TestReport? Tests, string Branch, bool Tried = false);
+/// <param name="By">The AI that made it. Older changes don't say it, and are from Codex.</param>
+public sealed record AppChange(string Request, string Base, string Summary, IReadOnlyList<string> Files, string Program, TestReport? Tests, string Branch, bool Tried = false, string? By = null);
 
 /// <summary>A change that is on GitHub as a pull request and waits to be merged.</summary>
 /// <param name="Url">The page of its pull request.</param>
@@ -20,8 +21,9 @@ public sealed record SentChange(string Title, string Url, string Branch, string 
 /// Changes a GitHub app on a separate copy in the project's "change" folder. The owner tries it there. Only when they agree
 /// is it sent, on a new branch with a pull request. A branch of the app changes only when the owner merges that pull request.
 /// </summary>
-public sealed class GitHubAppChange(GitHubAppWork work, IReviewEngine ai, IGitHubProjects github, ProjectMemory memory)
+public sealed class GitHubAppChange(GitHubAppWork work, IReviewEngine ai, IGitHubProjects github, ProjectMemory memory, Agent? maker = null)
 {
+    private readonly string _name = (maker ?? Agents.Codex).Name;
     public const string FolderName = "change";
     private const string ChangeFile = "change.json", SentFile = "sent.json";
     private const int MaxRepairs = 3, MaxFiles = 15, SmallApp = 120_000, MaxText = 600_000;
@@ -44,7 +46,7 @@ public sealed class GitHubAppChange(GitHubAppWork work, IReviewEngine ai, IGitHu
         request = request.Trim();
         if (request.Length < 5) throw new DevHubException("DevHub needs to know what to change.", "Describe the change in a sentence or two.");
         if (Waiting(project) is not null) throw new DevHubException("Another change is still waiting.", "Send it to GitHub or throw it away first.");
-        return work.RecordAsync(project, "Change the app", Agents.Codex.Name, async () =>
+        return work.RecordAsync(project, "Change the app", _name, async () =>
         {
             await ai.EnsureReadyAsync(cancel);
             var start = GitHubCode.CleanVersion(GitHubCode.FolderOf(project));
@@ -56,14 +58,14 @@ public sealed class GitHubAppChange(GitHubAppWork work, IReviewEngine ai, IGitHu
             var all = SourceFiles.List(code);
             // Scripts can build and publish, and may reach the live online service.
             IReadOnlyList<string> kept = parts.Electron ? ["scripts/", .. ElectronApp.OnlineService(code, all)] : [];
-            progress?.Report("Codex is reading the app");
+            progress?.Report($"{_name} is reading the app");
             var shown = await ChooseAsync(code, all, request, cancel);
             var changed = new HashSet<string>();
             string? problem = null;
             var summary = "";
             for (var attempt = 0; attempt <= MaxRepairs; attempt++)
             {
-                progress?.Report(attempt == 0 ? "Codex is making the change" : "Codex is fixing a problem in the change");
+                progress?.Report(attempt == 0 ? $"{_name} is making the change" : $"{_name} is fixing a problem in the change");
                 var question = new StringBuilder($"The owner asks for this change:\n{request}\n\nAll files of the app:\n{string.Join('\n', all)}");
                 if (parts.Electron) question.Append($"\n\nYou may read these, but not change them: package.json, {string.Join(", ", kept)}. The live online service of the app is updated separately, so the app must keep working with it as it is.");
                 foreach (var file in shown) question.Append(Show(code, file));
@@ -112,12 +114,12 @@ public sealed class GitHubAppChange(GitHubAppWork work, IReviewEngine ai, IGitHu
                 var different = changed.Where(f => !File.Exists(Path.Combine(original, f)) || !File.ReadAllBytes(Path.Combine(original, f)).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(code, f))))
                     .Order(StringComparer.Ordinal).ToList();
                 if (different.Count == 0) { problem = "The code is the same as before. Make the change."; continue; }
-                var change = new AppChange(request, start, summary, different, program, after, $"devhub/{DateTime.Now:yyyyMMdd-HHmmss}");
+                var change = new AppChange(request, start, summary, different, program, after, $"devhub/{DateTime.Now:yyyyMMdd-HHmmss}", By: _name);
                 SafeFiles.WriteAllTextAtomic(Path.Combine(Root(project), ChangeFile), JsonSerializer.Serialize(change));
                 return change;
             }
             memory.Log(EventLevel.Warning, "Change", $"The change didn't work. Last problem:\n{problem}", project.Id);
-            throw new DevHubException("Codex tried several times, but the change didn't work.", "Describe a smaller change, or say it in another way. Your app was not changed.");
+            throw new DevHubException($"{_name} tried several times, but the change didn't work.", "Describe a smaller change, or say it in another way. Your app was not changed.");
 
             async Task<TestReport> TestAsync()
             {
@@ -138,7 +140,7 @@ public sealed class GitHubAppChange(GitHubAppWork work, IReviewEngine ai, IGitHu
         var room = (long)MaxText;
         var chosen = answer.ReplaceLineEndings("\n").Split('\n').Select(l => l.Trim(' ', '-', '*', '`', '\t').Replace('\\', '/')).Where(all.Contains).Distinct()
             .Take(MaxFiles).Where(f => (room -= sizes[f]) >= 0).ToList();
-        return chosen.Count > 0 ? chosen : throw new DevHubException("Codex couldn't find the part of the app to change.", "Say which page or button you mean, then try again.");
+        return chosen.Count > 0 ? chosen : throw new DevHubException($"{_name} couldn't find the part of the app to change.", "Say which page or button you mean, then try again.");
     }
 
     private static string Show(string code, string file, int limit = int.MaxValue)
@@ -176,7 +178,7 @@ public sealed class GitHubAppChange(GitHubAppWork work, IReviewEngine ai, IGitHu
         var version = GitHubCode.Send(GitHubCode.FolderOf(project), Path.Combine(Root(project), "code"), change, title, place, cancel);
         var tests = change.Tests is not { } t ? "This app has no tests that DevHub can run." : $"The app's own tests: {t.Passed} passed, {t.Failed} failed, {t.Skipped} skipped.";
         var url = await github.ProposeAsync(link.FullName, change.Branch, link.Branch, title,
-            $"{change.Request}\n\n**What changed:** {change.Summary}\n\n{string.Concat(change.Files.Select(f => $"- `{f}`\n"))}\nIt builds. {tests}\n\nMade with DevHub and OpenAI's Codex. The owner could try it before it was sent. Nobody has read the code.", cancel);
+            $"{change.Request}\n\n**What changed:** {change.Summary}\n\n{string.Concat(change.Files.Select(f => $"- `{f}`\n"))}\nIt builds. {tests}\n\nMade with DevHub and {(change.By == Agents.Claude.Name ? "Anthropic's Claude" : "OpenAI's Codex")}. The owner could try it before it was sent. Nobody has read the code.", cancel);
         memory.Log(EventLevel.Info, "Change", $"Sent to GitHub: {url}", project.Id);
         Save(project, [.. Sent(project).Where(s => s.Url != url), new SentChange(title, url, change.Branch, link.Branch, version)]);
         try { SafeFiles.DeleteFolder(Root(project)); }

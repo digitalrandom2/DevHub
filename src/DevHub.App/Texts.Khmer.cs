@@ -73,7 +73,7 @@ public static partial class Texts
         ["App builder (.NET 10 SDK)"] = "កម្មវិធីបង្កើតកម្មវិធី (.NET 10 SDK)",
         ["Free AI (Magnitude)"] = "AI ឥតគិតថ្លៃ (Magnitude)",
         ["Git (only for GitHub backup)"] = "Git (សម្រាប់តែការបម្រុងទុកលើ GitHub)",
-        ["Reviewer (Codex)"] = "អ្នកត្រួតពិនិត្យ (Codex)",
+        ["Looking for Claude Code"] = "កំពុងរក Claude Code",
         ["Keeping your work safe"] = "រក្សាការងាររបស់អ្នកឱ្យមានសុវត្ថិភាព",
         ["Every version is saved on this PC. You can also keep a private copy in your GitHub account, or save one project as a ZIP file. Neither is turned on for you: click Back up on the left when you are ready."] = "គ្រប់កំណែត្រូវបានរក្សាទុកលើកុំព្យូទ័រនេះ។ អ្នកក៏អាចរក្សាច្បាប់ចម្លងឯកជនក្នុងគណនី GitHub របស់អ្នក ឬរក្សាទុកគម្រោងមួយជាឯកសារ ZIP។ DevHub មិនធ្វើវាដោយស្វ័យប្រវត្តិទេ៖ ចុច «បម្រុងទុក» នៅខាងឆ្វេងពេលអ្នករួចរាល់។",
         ["Start using DevHub"] = "ចាប់ផ្ដើមប្រើ DevHub",
@@ -100,11 +100,11 @@ public static partial class Texts
 
         // AI helpers
         ["The AIs only write files that DevHub asks for. They can never run a program or open other files on this PC. DevHub keeps no passwords or AI keys."] = "AI សរសេរតែឯកសារដែល DevHub សុំប៉ុណ្ណោះ។ ពួកវាមិនអាចដំណើរការកម្មវិធី ឬបើកឯកសារផ្សេងលើកុំព្យូទ័រនេះបានទេ។ DevHub មិនរក្សាទុកពាក្យសម្ងាត់ ឬកូនសោ AI ទេ។",
-        ["Plans and builds your apps. Free. Everything stays on this PC."] = "រៀបផែនការ និងបង្កើតកម្មវិធីរបស់អ្នក។ ឥតគិតថ្លៃ។ អ្វីៗទាំងអស់នៅលើកុំព្យូទ័រនេះ។",
-        ["Finds and fixes mistakes in finished apps, using your ChatGPT plan."] = "រក និងកែកំហុសក្នុងកម្មវិធីដែលរួចរាល់ ដោយប្រើគម្រោង ChatGPT របស់អ្នក។",
-        ["Let Codex review my apps"] = "ឱ្យ Codex ត្រួតពិនិត្យកម្មវិធីរបស់ខ្ញុំ",
+        ["Plans and builds small apps. Free. Everything stays on this PC."] = "រៀបផែនការ និងបង្កើតកម្មវិធីតូចៗ។ ឥតគិតថ្លៃ។ អ្វីៗទាំងអស់នៅលើកុំព្យូទ័រនេះ។",
+        ["Plans and builds apps, changes GitHub apps, and finds mistakes in finished apps. Uses your ChatGPT plan."] = "រៀបផែនការ និងបង្កើតកម្មវិធី កែកម្មវិធី GitHub និងរកកំហុសក្នុងកម្មវិធីដែលរួចរាល់។ ប្រើគម្រោង ChatGPT របស់អ្នក។",
+        ["Let Codex help when another AI leads"] = "ឱ្យ Codex ជួយ ពេល AI ផ្សេងដឹកនាំ",
         ["It sends the description and code of each app to OpenAI, but not what you type into your apps. OpenAI may train on it unless you turn that off in ChatGPT, under Data controls."] = "វាផ្ញើការពិពណ៌នា និងកូដនៃកម្មវិធីនីមួយៗទៅ OpenAI ប៉ុន្តែមិនផ្ញើអ្វីដែលអ្នកវាយបញ្ចូលក្នុងកម្មវិធីទេ។ OpenAI អាចប្រើវាដើម្បីបង្ហាត់ AI លុះត្រាតែអ្នកបិទវាក្នុង ChatGPT ត្រង់ Data controls។",
-        ["Not available in DevHub yet. It is planned as a second reviewer."] = "មិនទាន់មានក្នុង DevHub នៅឡើយទេ។ គ្រោងប្រើជាអ្នកត្រួតពិនិត្យទីពីរ។",
+        ["Plans and builds apps, changes GitHub apps, and leads the others. Uses your Claude plan through Claude Code."] = "រៀបផែនការ និងបង្កើតកម្មវិធី កែកម្មវិធី GitHub និងដឹកនាំ AI ផ្សេងទៀត។ ប្រើគម្រោង Claude របស់អ្នកតាមរយៈ Claude Code។",
         ["Check the AIs now"] = "ពិនិត្យ AI ឥឡូវនេះ",
         ["Not checked yet."] = "មិនទាន់បានពិនិត្យ។",
         ["Checking"] = "កំពុងពិនិត្យ",
@@ -320,5 +320,21 @@ public static partial class Texts
         ["Codex is reviewing your app"] = "Codex កំពុងត្រួតពិនិត្យកម្មវិធីរបស់អ្នក",
         ["Running every check one last time"] = "កំពុងពិនិត្យទាំងអស់ម្ដងចុងក្រោយ",
         ["Your app is ready to try"] = "កម្មវិធីរបស់អ្នករួចរាល់សម្រាប់សាកល្បង",
+
+        // Who does the work
+        ["Who does the work?"] = "អ្នកណាធ្វើការ?",
+        ["Claude plans, decides which AI does each job, and checks the result. It uses your Claude plan and sends the description and code of the app to Anthropic."] = "Claude រៀបផែនការ សម្រេចថា AI ណាធ្វើការងារនីមួយៗ និងពិនិត្យលទ្ធផល។ វាប្រើគម្រោង Claude របស់អ្នក ហើយផ្ញើការពិពណ៌នា និងកូដនៃកម្មវិធីទៅ Anthropic។",
+        ["Claude makes the change, using your Claude plan."] = "Claude ធ្វើការកែប្រែ ដោយប្រើគម្រោង Claude របស់អ្នក។",
+        ["Codex plans and builds. It uses your ChatGPT plan and sends the description and code of the app to OpenAI."] = "Codex រៀបផែនការ និងបង្កើត។ វាប្រើគម្រោង ChatGPT របស់អ្នក ហើយផ្ញើការពិពណ៌នា និងកូដនៃកម្មវិធីទៅ OpenAI។",
+        ["Codex makes the change, using your ChatGPT plan."] = "Codex ធ្វើការកែប្រែ ដោយប្រើគម្រោង ChatGPT របស់អ្នក។",
+        ["Magnitude plans and builds for free on this PC. It makes more mistakes than Claude and Codex."] = "Magnitude រៀបផែនការ និងបង្កើតដោយឥតគិតថ្លៃលើកុំព្យូទ័រនេះ។ វាមានកំហុសច្រើនជាង Claude និង Codex។",
+        ["It sends the description and code of each app to Anthropic, but not what you type into your apps. Anthropic may train on it unless you turn that off in Claude, under Privacy. If you turned on usage credits in Claude, work above the limit of your plan can cost money."] = "វាផ្ញើការពិពណ៌នា និងកូដនៃកម្មវិធីនីមួយៗទៅ Anthropic ប៉ុន្តែមិនផ្ញើអ្វីដែលអ្នកវាយបញ្ចូលក្នុងកម្មវិធីទេ។ Anthropic អាចប្រើវាដើម្បីបង្ហាត់ AI លុះត្រាតែអ្នកបិទវាក្នុង Claude ត្រង់ Privacy។ ប្រសិនបើអ្នកបានបើក usage credits ក្នុង Claude ការងារលើសកម្រិតគម្រោងអាចអស់លុយ។",
+        ["Claude shared out the work. Checks: {0}. How the app works: {1}. Window: {2}."] = "Claude បានចែកការងារ។ ការពិនិត្យ៖ {0}។ របៀបដំណើរការកម្មវិធី៖ {1}។ ផ្ទាំងកម្មវិធី៖ {2}។",
+        ["DevHub will send the parts of \"{0}\" that it needs to Anthropic's Claude, and use your Claude plan. Anthropic may train on them unless you turn that off in Claude, under Privacy. Continue?"] = "DevHub នឹងផ្ញើផ្នែកដែលត្រូវការនៃ \"{0}\" ទៅ Claude របស់ Anthropic ហើយប្រើគម្រោង Claude របស់អ្នក។ Anthropic អាចប្រើវាដើម្បីបង្ហាត់ AI លុះត្រាតែអ្នកបិទវាក្នុង Claude ត្រង់ Privacy។ បន្តទេ?",
+        ["Claude is reading the app"] = "Claude កំពុងអានកម្មវិធី",
+        ["Claude is making the change"] = "Claude កំពុងធ្វើការកែប្រែ",
+        ["Claude is fixing a problem in the change"] = "Claude កំពុងកែបញ្ហាក្នុងការកែប្រែ",
+        ["Claude is reviewing your app"] = "Claude កំពុងត្រួតពិនិត្យកម្មវិធីរបស់អ្នក",
+        ["Claude is taking over this step"] = "Claude កំពុងបន្តធ្វើជំហាននេះជំនួស",
     };
 }

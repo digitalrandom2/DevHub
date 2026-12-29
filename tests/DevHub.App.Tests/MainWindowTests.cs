@@ -77,7 +77,8 @@ public sealed class MainWindowTests
             """{"faults": []}""");
         var account = new FolderAccount(Path.Combine(temp, "github"));
         var settings = new Settings(Path.Combine(home, "settings.json")) { SetupDone = true, Look = Look.Light };
-        Services Start() => Services.Create(home, Path.Combine(temp, "projects"), ai, codex, account);
+        var claude = new ScriptedAi(StockApp.Plan.Replace("\"promises\"", "\"team\": {\"checks\": \"claude\", \"logic\": \"codex\", \"window\": \"codex\"}, \"promises\""));
+        Services Start() => Services.Create(home, Path.Combine(temp, "projects"), ai, codex, account, claude: claude);
 
         var questions = new List<string>();
         var window = new MainWindow(Start()) { Confirm = q => { questions.Add(q); return true; } };
@@ -100,6 +101,7 @@ public sealed class MainWindowTests
         Assert.True(settings.UseCodex);
         Click(window, "CheckAisButton");
         Assert.StartsWith("✓ Ready", Find<TextBlock>(window, "CodexState").Text);
+        Assert.StartsWith("✓ Ready", Find<TextBlock>(window, "ClaudeState").Text);
         Screenshot(window, "1-ai");
 
         // An empty name is explained instead of crashing.
@@ -115,6 +117,24 @@ public sealed class MainWindowTests
         Assert.Contains("There is no app in it yet", Find<TextBlock>(window, "Status").Text);
 
         Find<TextBox>(window, "Idea").Text = "កម្មវិធីគ្រប់គ្រងសន្និធិទំនិញ";
+        // Claude can't be chosen while it isn't signed in. When it leads, the plan says who does each job.
+        claude.NotReady = new DevHubException("Claude Code isn't signed in.", "Sign in.");
+        ChooseLeader(window, "IdeaLeader", "ClaudeLeads");
+        Assert.Contains("isn't signed in", Find<TextBlock>(window, "NoticeText").Text);
+        Assert.Equal(Leader.Magnitude, settings.Leader);
+        Assert.True(LeaderButton(window, "IdeaLeader", "MagnitudeLeads").IsChecked);
+        claude.NotReady = null;
+        ChooseLeader(window, "IdeaLeader", "ClaudeLeads");
+        NoProblem(window);
+        Assert.Equal(Leader.Claude, settings.Leader);
+        Assert.NotEmpty(Find<TextBox>(window, "Idea").Text);
+        Screenshot(window, "2-describe-claude");
+        Click(window, "PlanButton");
+        NoProblem(window);
+        Assert.Equal("Claude shared out the work. Checks: Claude. How the app works: Codex. Window: Codex.", Find<TextBlock>(window, "TeamText").Text);
+        Screenshot(window, "3-plan-claude");
+        Click(window, "EditIdeaButton");
+        ChooseLeader(window, "IdeaLeader", "MagnitudeLeads");
         Screenshot(window, "2-describe");
         Click(window, "PlanButton");
         Screenshot(window, "3-plan");
@@ -231,8 +251,8 @@ public sealed class MainWindowTests
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         var home = Path.Combine(temp, "settings");
         var github = new FolderRepository(Path.Combine(temp, "shop"));
-        Services Start() => Services.Create(home, Path.Combine(temp, "projects"), new ScriptedAi(), new ScriptedAi(ShopChange.Good),
-            new FolderAccount(Path.Combine(temp, "github")), new SampleGitHub(github));
+        Services Start() => Services.Create(home, Path.Combine(temp, "projects"), new ScriptedAi(), new ScriptedAi(),
+            new FolderAccount(Path.Combine(temp, "github")), new SampleGitHub(github), new ScriptedAi(ShopChange.Good));
         var window = new MainWindow(Start()) { Confirm = _ => true };
         window.Show();
         Settle(window);
@@ -242,7 +262,7 @@ public sealed class MainWindowTests
         Click(window, "CheckButton");
         NoProblem(window);
         var facts = Find<ItemsControl>(window, "Facts").Items.Cast<FactRow>().ToDictionary(f => f.Fact.Id, f => f.Fact);
-        Assert.Equal(11, facts.Count);
+        Assert.Equal(12, facts.Count);
         foreach (var id in new[] { "windows", "cpu", "memory", "passwords", "sdk", "git" }) Assert.True(facts[id].State == FactState.Good, $"{id}: {facts[id].Found}");
         Screenshot(window, "10-first-start");
         var other = Path.Combine(temp, "my apps");
@@ -359,6 +379,11 @@ public sealed class MainWindowTests
         Assert.Contains("Last test: passed", Find<TextBlock>(window, "LastBuild").Text);
 
         InPanel(window, "MakeChangeButton");
+        // The free AI is too small for these apps, so Codex does the work unless the owner chooses Claude.
+        Assert.True(LeaderButton(window, "GitHubLeader", "CodexLeads").IsChecked);
+        Assert.False(LeaderButton(window, "GitHubLeader", "MagnitudeLeads").IsVisible);
+        ChooseLeader(window, "GitHubLeader", "ClaudeLeads");
+        NoProblem(window);
 
         // A change is made on a copy, can be tried, and goes to GitHub on a branch of its own.
         Find<TextBox>(window, "AppChangeText").Text = "Refuse very large numbers";
@@ -475,6 +500,17 @@ public sealed class MainWindowTests
     private static void Choose(MainWindow window, string name)
     {
         var choice = Find<RadioButton>(window, name);
+        choice.IsChecked = true;
+        choice.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Settle(window);
+    }
+
+    private static RadioButton LeaderButton(MainWindow window, string place, string name) => (RadioButton)Find<LeaderChoice>(window, place).FindName(name);
+
+    private static void ChooseLeader(MainWindow window, string place, string name)
+    {
+        var choice = LeaderButton(window, place, name);
+        Assert.True(choice.IsVisible && choice.IsEnabled);
         choice.IsChecked = true;
         choice.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Settle(window);

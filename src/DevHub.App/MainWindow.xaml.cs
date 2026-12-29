@@ -63,7 +63,7 @@ public partial class MainWindow : Window
         Services = services;
         _library = services.Library;
         _tools = services.Tools;
-        _builder = new AppBuilder(services.Ai, services.Tools);
+        _builder = new AppBuilder(AiTeam.Of(Agents.Magnitude, services.Ai), services.Tools);
         _backup = new Backup(services.Library, services.Settings, services.Account);
         TabsHost.Content = _tabs = new ProjectTabs(this);
         // In a small window the panel scrolls, so the tabs below it stay on the screen. In a large one it gets what the tabs don't need.
@@ -297,7 +297,11 @@ public partial class MainWindow : Window
     {
         var idea = Idea.Text;
         var progress = Progress();
-        Run(cancel => _builder.PlanAsync(idea, progress, cancel), plan =>
+        Run(async cancel =>
+        {
+            _builder.Team = await Services.TeamAsync(cancel);
+            return await _builder.PlanAsync(idea, progress, cancel);
+        }, plan =>
         {
             _plan = plan;
             _plannedIdea = idea;
@@ -346,7 +350,6 @@ public partial class MainWindow : Window
     private void Build(Action prepare, Action prepared)
     {
         if (_history is not { } history || _project is not { } project || !MayRun(history.DraftFolder)) return;
-        _builder.Reviewer = Services.Settings.UseCodex ? Services.Codex : null;
         _builder.Record = new BuildRecord(Services.Memory, project.Id);
         var progress = Progress();
         var ready = new Progress<bool>(_ => prepared());
@@ -354,6 +357,8 @@ public partial class MainWindow : Window
         {
             prepare();
             ((IProgress<bool>)ready).Report(true);
+            // The sample is finished already, so it works without any AI.
+            if (AppBuilder.LoadState(history.DraftFolder) is not { Sample: true, Change: null }) _builder.Team = await Services.TeamAsync(cancel);
             return await _builder.BuildAsync(history.DraftFolder, progress, cancel);
         }, report => Proof.Text = Texts.Get("All {0} checks passed, and the window opened.", report.Checks.Count) + $" {TryingIsSafe}{ReviewText(report.Review)}", longWork: true);
     }
@@ -630,8 +635,9 @@ public partial class MainWindow : Window
 
     private void MakeChange_Click(object sender, RoutedEventArgs e)
     {
-        if (_project is not { GitHub: not null } project || !Confirm(Texts.Get(
-            "DevHub will send the parts of \"{0}\" that it needs to OpenAI's Codex, and use your ChatGPT plan. OpenAI may train on them unless you turn that off in ChatGPT, under Data controls. Continue?", project.Name))) return;
+        if (_project is not { GitHub: not null } project || !Confirm(Texts.Get(Services.Settings.Leader == Leader.Claude
+            ? "DevHub will send the parts of \"{0}\" that it needs to Anthropic's Claude, and use your Claude plan. Anthropic may train on them unless you turn that off in Claude, under Privacy. Continue?"
+            : "DevHub will send the parts of \"{0}\" that it needs to OpenAI's Codex, and use your ChatGPT plan. OpenAI may train on them unless you turn that off in ChatGPT, under Data controls. Continue?", project.Name))) return;
         var request = AppChangeText.Text;
         GitHubResult.Text = "";
         var progress = Progress();
@@ -805,6 +811,10 @@ public partial class MainWindow : Window
         {
             Status.Text = Texts.Get("Read the plan. Nothing is built until you agree.");
             PlanPanel.DataContext = _plan;
+            string Who(string job) => Agents.NameOf(_plan.Team!.GetValueOrDefault(job, Agents.Claude.Id));
+            TeamText.Text = _plan.Team is null ? "" : Texts.Get("Claude shared out the work. Checks: {0}. How the app works: {1}. Window: {2}.",
+                Who(BuildRecord.Checks), Who(BuildRecord.Logic), Who(BuildRecord.Window));
+            TeamText.Visibility = _plan.Team is null ? Visibility.Collapsed : Visibility.Visible;
             Show(PlanPanel);
         }
         else if (AppBuilder.LoadState(history.AppFolder) is not null)

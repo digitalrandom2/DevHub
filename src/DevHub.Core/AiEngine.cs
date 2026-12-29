@@ -8,7 +8,7 @@ namespace DevHub.Core;
 /// <summary>The AI wrote until it hit its limit. Small models sometimes think too long or repeat themselves.</summary>
 /// <param name="details">For the trial report: how much was thinking, and how the answer ended.</param>
 public sealed class AnswerTooLongException(string details) : DevHubException(
-    "The free AI's answer was too long, so it was cut off.", "Try again. If it keeps happening, describe a smaller app.")
+    "The AI's answer was too long, so it was cut off.", "Try again. If it keeps happening, describe a smaller app.")
 {
     public const string Advice = "Your last answer was cut off because it was far too long. Think briefly, keep the answer short, and do not repeat anything.";
     public string Details { get; } = details;
