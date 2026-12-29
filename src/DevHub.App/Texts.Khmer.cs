@@ -102,7 +102,7 @@ public static partial class Texts
 
         // GitHub apps
         ["GitHub apps"] = "កម្មវិធីលើ GitHub",
-        ["See your apps on GitHub: the newest code, the last test and the last release. This page only looks. It changes nothing on GitHub."] = "មើលកម្មវិធីរបស់អ្នកលើ GitHub៖ កូដថ្មីបំផុត តេស្តចុងក្រោយ និងការចេញផ្សាយចុងក្រោយ។ ទំព័រនេះគ្រាន់តែមើលប៉ុណ្ណោះ។ វាមិនកែប្រែអ្វីលើ GitHub ទេ។",
+        ["See your apps on GitHub: the newest code, the last test and the last release. DevHub changes nothing on GitHub."] = "មើលកម្មវិធីរបស់អ្នកលើ GitHub៖ កូដថ្មីបំផុត តេស្តចុងក្រោយ និងការចេញផ្សាយចុងក្រោយ។ DevHub មិនកែប្រែអ្វីលើ GitHub ទេ។",
         ["Show my GitHub apps"] = "បង្ហាញកម្មវិធី GitHub របស់ខ្ញុំ",
         ["Signing in to GitHub. If a sign-in window opens, follow its steps."] = "កំពុងចូល GitHub។ ប្រសិនបើផ្ទាំងចូលគណនីបើក សូមធ្វើតាមជំហានរបស់វា។",
         ["Choose an app to see more."] = "ជ្រើសរើសកម្មវិធីមួយដើម្បីមើលបន្ថែម។",

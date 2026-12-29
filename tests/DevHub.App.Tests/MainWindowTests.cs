@@ -368,6 +368,11 @@ public sealed class MainWindowTests
         NoProblem(khmer);
         Assert.Equal("new-look", ((GitHubBranch)Find<ComboBox>(khmer, "Branches").SelectedItem).Name);
         Screenshot(khmer, "17-github-khmer-dark");
+        var bringIn = Find<Button>(khmer, "BringInButton");
+        bringIn.BringIntoView();
+        Settle(khmer);
+        Assert.False(IsScrolledAway(bringIn, (FrameworkElement)khmer.Content));
+        Screenshot(khmer, "18-github-end-khmer-dark");
         var projects = Find<ListBox>(khmer, "Projects");
         for (var i = 0; i < projects.Items.Count; i++)
         {

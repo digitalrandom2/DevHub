@@ -71,6 +71,8 @@ public partial class GitHubPage : UserControl
             _filling = false;
             ShowBranch(app, found.branch, found.state);
             DetailsBox.Visibility = Visibility.Visible;
+            DetailsBox.UpdateLayout();
+            DetailsBox.BringIntoView();
         }, finished: () => Step.Text = Texts.Get("Choose an app to see more."));
     }
 
