@@ -12,11 +12,13 @@ if (args is not [var output, ..] || Directory.Exists(output))
 }
 
 // Kept tiny on purpose: they test the AI on each kind of job, nobody will use them.
+// The last one is a normal size, to find where the free AI stops being good enough.
 (string Name, string Idea)[] apps =
 [
     ("stock-list", "Keep a list of goods in my shop with how many I have. I can add goods and take goods away. Nothing else."),
     ("coffee-orders", "កម្មវិធីគិតលុយកាហ្វេ។ ខ្ញុំបញ្ចូលចំនួនកែវ ហើយកម្មវិធីបង្ហាញតម្លៃសរុប។ មួយកែវ ៥០០០ រៀល។ មិនត្រូវការអ្វីផ្សេងទៀតទេ។"),
     ("daily-sales", "Write down the amount of each sale. Show the total for today. Nothing else."),
+    ("full-size", "Keep a list of goods in my shop with how many I have. I add goods I buy and take away goods I sell. Show me what is running low."),
 ];
 
 using var ai = new LocalAiEngine();

@@ -11,7 +11,7 @@ DevHub will let someone who has never written code turn an idea, in English or K
 | --- | --- |
 | Projects, saved versions, going back, recovery after a crash | Built |
 | Archive for discontinued projects | Built |
-| Free local AI, plan, locked checks, build and repair | Built. Still to be tried with the real AI |
+| Free local AI, plan, locked checks, build and repair | Built. The real AI made three of three small apps. A bigger one failed at the window |
 | Claude Code as an optional AI | Not started |
 | Beginner questions and Khmer screens | Not started |
 | Setup, sharing and installer | Not started |
@@ -44,7 +44,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1   # makes artifacts\a
 - `src/DevHub.Core` holds projects and versions. It has no screens.
 - `src/DevHub.App` is the Windows app.
 - `src/DevHub.Core/Template` is the starting point of every app that DevHub makes.
-- `tools/DevHub.Trial` asks the real AI on your PC to build three small apps and reports the result:
+- `tools/DevHub.Trial` asks the real AI on your PC to build three small apps and one normal one, and reports the result:
   `dotnet run --project tools/DevHub.Trial -- C:\some\new-folder`
 
 The AI only returns file contents. DevHub decides which files it may write, runs the build, and never gives it a command line. Finished apps are not in a sandbox: they run with your normal Windows permissions.

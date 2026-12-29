@@ -261,7 +261,11 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
     {
         var files = new Dictionary<string, string>();
         foreach (Match match in FileBlock().Matches(answer.ReplaceLineEndings("\n")))
-            files[match.Groups["path"].Value.Trim().Replace('\\', '/')] = match.Groups["content"].Value;
+        {
+            // The free AI sometimes adds a remark after the name, such as "(corrected)". No file here has a space in its name.
+            var path = match.Groups["path"].Value.Trim().Split(' ')[0].Replace('\\', '/');
+            files[path] = match.Groups["content"].Value;
+        }
         return files;
     }
 

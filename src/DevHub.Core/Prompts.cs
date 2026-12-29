@@ -58,6 +58,7 @@ internal static class Prompts
         - Data that is saved must be in public properties with get and set, or in records.
         - Never delete or skip saved data unless the owner's idea asks for it. To show only today, filter what is shown and keep the rest.
         - Look up today's date each time it is needed, because the app can stay open past midnight.
+        - Treat names that differ only in capital letters or outer spaces as the same name.
         - Refuse wrong input, such as an empty name or a negative amount, with throw new ArgumentException("a clear sentence in the owner's language").
         """;
 
@@ -68,6 +69,7 @@ internal static class Prompts
         - The root is <Window x:Class="MyApp.MainWindow" ...> with both standard xmlns lines, a Title, Width="900", Height="640" and FontSize="15".
         - Use Grid, StackPanel, DockPanel, TextBlock, TextBox, Button, ComboBox, CheckBox, DatePicker, ListView and DataGrid only.
         - Put a TextBlock label next to every input. Do not use images, custom controls, styles from other files or converters.
+        - Give every button its own clear words, such as "Add a new good" and "Add to stock". No two buttons say the same.
         - Give a control an x:Name when the code uses it. Every event handler named here must exist in the code.
         - Set AutoGenerateColumns="False" and IsReadOnly="True" on a DataGrid, and define its columns.
 

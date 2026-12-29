@@ -158,6 +158,7 @@ public sealed class AiAnswerTests : AppBuilderTestBase
     [InlineData("FILE: a.cs\n```csharp\nx\n```")]
     [InlineData("**FILE: `a.cs`**\n\n```\nx\n```\nDone.")]
     [InlineData("### FILE: a.cs\r\n```cs\r\nx\r\n```\r\n")]
+    [InlineData("FILE: a.cs (corrected)\n```\nx\n```\n")]
     public void Files_are_found_in_the_usual_ways_an_AI_writes_them(string answer) =>
         Assert.Equal("x\n", AppBuilder.ReadFiles(answer)["a.cs"]);
 }
