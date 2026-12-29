@@ -89,7 +89,7 @@ public sealed class MainWindowTests
         // Codex stays off when it can't be used, and turns on when it can.
         Click(window, "AiButton");
         var choice = Find<CheckBox>(window, "CodexChoice");
-        void Choose() { choice.IsChecked = choice.IsChecked != true; choice.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Settle(window); }
+        void Choose() { choice.IsChecked = choice.IsChecked != true; Settle(window); }
         codex.NotReady = new DevHubException("Codex isn't signed in.", "Sign in.");
         Choose();
         Assert.False(choice.IsChecked);
@@ -103,6 +103,23 @@ public sealed class MainWindowTests
         Assert.StartsWith("✓ Ready", Find<TextBlock>(window, "CodexState").Text);
         Assert.StartsWith("✓ Ready", Find<TextBlock>(window, "ClaudeState").Text);
         Screenshot(window, "1-ai");
+        // The results are still there after another page. Magnitude helps Claude only when the owner turns that on.
+        Click(window, "HomeButton");
+        Click(window, "AiButton");
+        Assert.StartsWith("✓ Ready", Find<TextBlock>(window, "ClaudeState").Text);
+        Assert.StartsWith("Checked at", Find<TextBlock>(window, "CheckedAt").Text);
+        choice = Find<CheckBox>(window, "MagnitudeChoice");
+        Assert.False(choice.IsChecked);
+        settings.Leader = Leader.Claude;
+        string[] Helpers() => Task.Run(() => window.Services.TeamAsync(default)).GetAwaiter().GetResult().Helpers.Select(h => h.Agent.Name).ToArray();
+        Assert.Equal(["Codex"], Helpers());
+        Choose();
+        NoProblem(window);
+        Assert.True(choice.IsChecked);
+        Assert.Equal(["Codex", "Magnitude"], Helpers());
+        Choose();
+        Assert.False(settings.UseMagnitude);
+        settings.Leader = Leader.Magnitude;
 
         // An empty name is explained instead of crashing.
         Click(window, "HomeButton");
@@ -140,6 +157,7 @@ public sealed class MainWindowTests
         Screenshot(window, "3-plan");
         Click(window, "BuildButton", () => Screenshot(window, "4-building"));
         NoProblem(window);
+        Assert.Contains("Magnitude: Building the window", Find<ItemsControl>(window, "Steps").Items.Cast<TextBlock>().Select(t => t.Text));
         Assert.Contains("All 3 checks passed", Find<TextBlock>(window, "Proof").Text);
         Assert.Contains("fixed them:\n- The title is unclear", Find<TextBlock>(window, "Proof").Text);
         Tab(window, "StepsTab");
@@ -475,6 +493,7 @@ public sealed class MainWindowTests
                 Screenshot(khmer, $"16-{i}-{tab}-khmer-dark");
             }
         }
+        Assert.Equal("Codex: កំពុងបង្កើតផ្ទាំងកម្មវិធី", Texts.Step("Codex: Building the window"));
         Assert.Empty(Texts.Missing);
         khmer.Close();
 
@@ -511,8 +530,7 @@ public sealed class MainWindowTests
     {
         var choice = LeaderButton(window, place, name);
         Assert.True(choice.IsVisible && choice.IsEnabled);
-        choice.IsChecked = true;
-        choice.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        choice.IsChecked = true; // without a click, as a screen reader does it
         Settle(window);
     }
 

@@ -7,12 +7,13 @@ using DevHub.Core;
 Console.OutputEncoding = Encoding.UTF8;
 var codex = args.Contains("--codex");
 var claude = args.Contains("--claude");
-args = args.Where(a => a is not ("--codex" or "--claude")).ToArray();
+var magnitude = args.Contains("--magnitude");
+args = args.Where(a => a is not ("--codex" or "--claude" or "--magnitude")).ToArray();
 if (args is not [var output, ..] || Directory.Exists(output))
 {
-    Console.WriteLine("Usage: dotnet run --project tools/DevHub.Trial -- <new folder> [part of an app name] [--codex] [--claude]");
+    Console.WriteLine("Usage: dotnet run --project tools/DevHub.Trial -- <new folder> [part of an app name] [--codex] [--claude] [--magnitude]");
     Console.WriteLine("--codex lets Codex review and fix each app, using your ChatGPT plan.");
-    Console.WriteLine("--claude lets Claude lead, using your Claude plan. With --codex it can also give jobs to Codex.");
+    Console.WriteLine("--claude lets Claude lead, using your Claude plan. With --codex it can also give jobs to Codex, and with --magnitude to Magnitude.");
     return 2;
 }
 
@@ -34,7 +35,7 @@ if (claude)
 {
     var helpers = new List<Worker>();
     if (codex) helpers.Add(new(Agents.Codex, new CodexEngine()));
-    try { await ai.FindModelAsync(default); helpers.Add(new(Agents.Magnitude, ai)); }
+    if (magnitude) try { await ai.FindModelAsync(default); helpers.Add(new(Agents.Magnitude, ai)); }
     catch (DevHubException e) { Console.WriteLine($"Without Magnitude: {e.Message}"); }
     team = new AiTeam(new(Agents.Claude, new ClaudeEngine()), helpers);
 }

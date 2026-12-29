@@ -27,6 +27,9 @@ public sealed class AiTeamTests : AppBuilderTestBase
         var report = await Build(Team(claude, codex), new BuildRecord(library.Memory, "p"));
 
         Assert.Equal(5, codex.Requests.Count);
+        Assert.Contains("Claude: Writing the checks your app must pass", _progress);
+        Assert.Contains("Codex: Building how your app works", _progress);
+        Assert.Contains("Codex: Fixing a problem (try 1 of 3)", _progress);
         Assert.Contains("Claude is taking over this step", _progress);
         Assert.Equal("Claude reviewed the app and found nothing to fix.", report.Review);
         Assert.Equal(["Claude", "Codex", "Claude", "Claude", "DevHub"], library.Memory.Tasks("p").Select(t => t.Agent));
@@ -52,6 +55,7 @@ public sealed class AiTeamTests : AppBuilderTestBase
         var file = Path.Combine(temp.Path, "settings.json");
         File.WriteAllText(file, """{"UseCodex":true}""");
         Assert.Equal(Leader.Magnitude, new Settings(file).Leader);
+        Assert.False(new Settings(file).UseMagnitude);
         new Settings(file).Leader = Leader.Claude;
         Assert.Equal((Leader.Claude, true), (new Settings(file).Leader, new Settings(file).UseCodex));
     }

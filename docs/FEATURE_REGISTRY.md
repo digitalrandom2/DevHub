@@ -31,8 +31,10 @@ The status says what was really tested. **Tested** means an automatic test on Wi
 | Merge a sent change from DevHub | 0.7 | Tested with prepared answers in place of GitHub. The owner merged a real change on 2026-12-29 |
 | The next step at the top of a GitHub app | 0.7 | Tested |
 | Test or build GitHub apps of other kinds | | Not available. DevHub says so |
-| Choose Claude, Codex or Magnitude to do the work | 0.8 | Tested with prepared answers. **Owner check open** |
-| Claude leads: shares out jobs, reviews, takes over | 0.8 | Tested with prepared answers. The real Claude Code accepted DevHub's options, but was not signed in. **Owner check open** |
+| Choose Claude, Codex or Magnitude to do the work | 0.8 | Tested with prepared answers. Claude was chosen on the owner's PC on 2026-12-29 |
+| Claude leads: shares out jobs, reviews, takes over | 0.8 | Tested with prepared answers. The real Claude planned one small app on the owner's PC on 2026-12-29, shared out all three jobs, and fixed one problem in its review. Taking over was not needed |
+| Magnitude helps Claude only when the owner turns it on | 0.8.1 | Tested with prepared answers. **Owner check open** |
+| Steps of a build name the AI that does them | 0.8.1 | Tested with prepared answers. **Owner check open** |
 | Codex plans and builds new apps | 0.8 | Tested with prepared answers. **Owner check open** |
 | Installer for DevHub or for finished apps | | Not available. DevHub says so |
 | Automatic backup | | Not available |

@@ -18,15 +18,15 @@ A Windows app for one owner with no coding experience and a small budget. It tur
 
 ## Where things stand
 
-Version 0.2.0 completes Prompt 01, Foundation. Version 0.3.0 looks at GitHub apps and brings them in. Version 0.4.0 tests, builds and opens GitHub apps made with .NET. Version 0.5.0 changes such an app with Codex and sends a pull request. Version 0.6.0 does the same for Electron apps. Version 0.6.1 makes the change button easier to find. Version 0.7.0 merges a sent change and shows the next step. All of these are on main. Version 0.8.0 lets the owner choose Claude, Codex or Magnitude. It is in review.
+Version 0.2.0 completes Prompt 01, Foundation. Version 0.3.0 looks at GitHub apps and brings them in. Version 0.4.0 tests, builds and opens GitHub apps made with .NET. Version 0.5.0 changes such an app with Codex and sends a pull request. Version 0.6.0 does the same for Electron apps. Version 0.6.1 makes the change button easier to find. Version 0.7.0 merges a sent change and shows the next step. Version 0.8.0 lets the owner choose Claude, Codex or Magnitude. All of these are on main. Version 0.8.1 keeps Magnitude out of Claude's team unless the owner turns it on, and shows which AI is working. It is in review.
 
 Open points:
 
 1. The backup to a real GitHub account works (2026-12-29). Bringing it back on another PC has not been tried.
 2. Khmer wording was written by an AI and needs a Khmer reader.
 3. Messages from `DevHub.Core` are in English only.
-4. `ClaudeEngine` has not been tried with a signed-in Claude Code. Try `tools/DevHub.Trial` with `--claude --codex` on the owner's PC, and check which jobs Claude gives away.
-5. The owner trusts Claude first, Codex second, and doesn't trust Magnitude with apps that matter. See `Prompts.Lead` and `Agents.Strengths`.
+4. Claude led one small real app on the owner's PC with 0.8.0 (2026-12-29). It gave the checks and the logic to Magnitude, and the window to Codex. 0.8.1 has not been tried there yet: check that the plan names only Claude and Codex.
+5. The owner trusts Claude first, Codex second, and doesn't trust Magnitude with apps that matter. So `Settings.UseMagnitude` is off until the owner turns it on. See also `Prompts.Lead` and `Agents.Strengths`.
 6. Claude shares out jobs only for apps that DevHub builds. A GitHub app is changed by one AI, and nobody reviews that change except its tests and the owner.
 
 ## Next phase

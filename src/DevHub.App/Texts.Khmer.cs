@@ -108,6 +108,9 @@ public static partial class Texts
         ["Check the AIs now"] = "ពិនិត្យ AI ឥឡូវនេះ",
         ["Not checked yet."] = "មិនទាន់បានពិនិត្យ។",
         ["Checking"] = "កំពុងពិនិត្យ",
+        ["Checked at {0}."] = "បានពិនិត្យនៅម៉ោង {0}។",
+        ["Let Magnitude help when Claude leads"] = "ឱ្យ Magnitude ជួយ ពេល Claude ដឹកនាំ",
+        ["It saves some of your Claude limit, but it makes more mistakes than Claude and Codex."] = "វាជួយសន្សំកម្រិតប្រើប្រាស់ Claude របស់អ្នក ប៉ុន្តែវាមានកំហុសច្រើនជាង Claude និង Codex។",
 
         // GitHub apps
         ["GitHub apps"] = "កម្មវិធីលើ GitHub",

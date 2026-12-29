@@ -19,13 +19,20 @@ public sealed class Settings(string file)
     private sealed record Values(
         bool UseCodex = false, DateTimeOffset? LastBackup = null,
         bool SetupDone = false, Look Look = Look.System, Language Language = Language.English, string? ProjectsFolder = null,
-        Leader Leader = Leader.Magnitude);
+        Leader Leader = Leader.Magnitude, bool UseMagnitude = false);
 
     /// <summary>Whether Codex helps when another AI leads. Off until the owner turns it on, because it sends code to OpenAI.</summary>
     public bool UseCodex
     {
         get => Read().UseCodex;
         set => Write(Read() with { UseCodex = value });
+    }
+
+    /// <summary>Whether Claude may give jobs to Magnitude. Off until the owner turns it on, because it makes more mistakes.</summary>
+    public bool UseMagnitude
+    {
+        get => Read().UseMagnitude;
+        set => Write(Read() with { UseMagnitude = value });
     }
 
     /// <summary>Who plans and builds. The free AI until the owner chooses another, because the others send code to their makers.</summary>
