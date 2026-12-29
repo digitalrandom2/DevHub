@@ -489,14 +489,11 @@ public sealed class MainWindowTests
         using (var drawing = visual.RenderOpen())
         {
             drawing.DrawRectangle((Brush)window.FindResource("ApplicationBackgroundBrush"), null, new Rect(0, 0, width, height));
-            // Without a fixed view, something drawn outside the window would move the whole picture.
-            var view = new Rect(0, 0, content.ActualWidth, content.ActualHeight);
-            var brush = new VisualBrush(content) { Stretch = Stretch.None, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = view };
-            view.Offset(content.Margin.Left, content.Margin.Top);
-            drawing.DrawRectangle(brush, null, view);
         }
         var image = new RenderTargetBitmap((int)width * 2, (int)height * 2, 192, 192, PixelFormats.Pbgra32);
         image.Render(visual);
+        // Draws the content at its own place, so the margin around it is kept.
+        image.Render(content);
         if (Environment.GetEnvironmentVariable("DEVHUB_SCREENSHOTS") is { Length: > 0 } folder) Save(image, folder, name);
         CheckLook(window, name, image);
     }
