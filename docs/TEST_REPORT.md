@@ -4,6 +4,7 @@ Version 0.2.0. Automatic tests run on GitHub's Windows computers for every pull 
 
 | Commit | Where | Result |
 | --- | --- | --- |
+| `c63e3e5` (0.3.0, looking at GitHub apps) | Windows, GitHub Actions | 112 core tests and 3 window tests passed, and `DevHub.exe` opened |
 | `e0e2f94` | Windows, GitHub Actions | 110 core tests and 3 window tests passed. `compile.bat` made `DevHub.exe`, which opened |
 
 The result for the newest commit is on its pull request.
@@ -25,6 +26,7 @@ The window tests visit the pages in English with light colors, and in Khmer with
 
 ## Not covered
 
+- The GitHub apps page and bringing an app in (0.3.0) were tested with made-up repositories, not with the owner's account.
 - The free AI and Codex answer from a script in these tests. They were tried for real with version 0.1 on the owner's PC, not with 0.2.
 - Khmer wording was not checked by a person who reads Khmer.
 - The pictures were checked by the tests, not looked at by a person.

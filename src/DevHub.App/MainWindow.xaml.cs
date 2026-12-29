@@ -249,6 +249,11 @@ public partial class MainWindow : Window
             var history = _library.Open(project);
             if (Services.Memory.Features(project.Id).Count == 0) SyncFeatures(project, history);
             // An app that DevHub didn't make has files but no plan.
+            if (project.GitHub is not null)
+            {
+                var code = GitHubCode.FolderOf(project);
+                return Task.FromResult((history, found: Directory.Exists(code) ? Inventory.Of(code) : null));
+            }
             var found = history.HasDraft || AppBuilder.LoadState(history.AppFolder) is not null ? null : Inventory.Of(history.AppFolder);
             return Task.FromResult((history, found: found is { Files: > 0 } ? found : null));
         }, opened =>
@@ -259,6 +264,7 @@ public partial class MainWindow : Window
             Services.Commands.CurrentProject = project.Id;
             Heading.Text = project.Name;
             Idea.Clear();
+            GitHubResult.Text = "";
             Proof.Text = "";
             ChangeText.Clear();
             Details.Visibility = Visibility.Visible;
@@ -541,8 +547,33 @@ public partial class MainWindow : Window
     private void Show(FrameworkElement? panel)
     {
         ArchiveButton.IsEnabled = RealButton.IsEnabled = panel != WorkPanel;
-        foreach (var each in new FrameworkElement[] { IdeaPanel, PlanPanel, WorkPanel, PausedPanel, TryPanel, ImportedPanel, AppPanel })
+        foreach (var each in new FrameworkElement[] { IdeaPanel, PlanPanel, WorkPanel, PausedPanel, TryPanel, ImportedPanel, GitHubPanel, AppPanel })
             each.Visibility = each == panel ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static string ImportedText(Inventory? found, string otherwise) => found is null ? otherwise
+        : Texts.Get("Kind: {0}. Files: {1}. Size: {2} KB.", found.Kind, found.Files, (found.Size + 1023) / 1024)
+            + (found.Languages.Count > 0 ? " " + Texts.Get("Languages: {0}.", string.Join(", ", found.Languages)) : "");
+
+    private void GetNewest_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project is not { GitHub: { } link } project) return;
+        GitHubResult.Text = Texts.Get("Copying the code. A big app can take a few minutes.");
+        var result = "";
+        Run(async cancel =>
+        {
+            var count = _library.GetNewest(project, await Services.GitHub.PlaceAsync(link.FullName, cancel), cancel);
+            return (count, found: Inventory.Of(GitHubCode.FolderOf(project)));
+        }, got =>
+        {
+            _found = got.found;
+            result = got.count == 0 ? Texts.Get("You already have the newest code.") : Texts.Get("New changes: {0}.", got.count);
+        }, finished: () => GitHubResult.Text = result);
+    }
+
+    private void OpenGitHub_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project?.GitHub is { } link) OpenLink($"https://github.com/{link.FullName}");
     }
 
     private void ShowProject()
@@ -554,12 +585,21 @@ public partial class MainWindow : Window
         KindLabel.Text = Texts.Get(project.Real ? "Real" : "Test");
         RealButton.Content = Texts.Get(project.Real ? "Make it a test project" : "Make it a real project");
         RealButton.Visibility = archivedAt is null ? Visibility.Visible : Visibility.Collapsed;
-        if (_found is { } found)
-        {
-            ImportedFacts.Text = Texts.Get("Kind: {0}. Files: {1}. Size: {2} KB.", found.Kind, found.Files, (found.Size + 1023) / 1024)
-                + (found.Languages.Count > 0 ? " " + Texts.Get("Languages: {0}.", string.Join(", ", found.Languages)) : "");
-        }
+        ImportedFacts.Text = ImportedText(_found, "");
         ChangePart.Visibility = archivedAt is null ? Visibility.Visible : Visibility.Collapsed;
+        if (project.GitHub is { } link)
+        {
+            GitHubFacts.Text = ImportedText(_found, Texts.Get("The code is not on this PC yet."));
+            GetNewestButton.Content = Texts.Get(_found is null ? "Get the code" : "Get the newest code");
+            GetNewestButton.IsEnabled = archivedAt is null;
+            Status.Text = archivedAt is { } since
+                ? Texts.Get("In the archive since {0}. You can look at it here. To change it, bring it back.", since.LocalDateTime.ToString("D", Texts.Culture))
+                : Texts.Get("GitHub app {0}, branch {1}.", link.FullName, link.Branch);
+            Show(GitHubPanel);
+            _tabs.Show(project, GitHubCode.Changes(GitHubCode.FolderOf(project)).Select(v => new VersionRow(v, false)).ToList(), canCheck: false);
+            return;
+        }
+
         if (archivedAt is { } date)
         {
             Status.Text = Texts.Get("In the archive since {0}. You can look at it here. To change it, bring it back.", date.LocalDateTime.ToString("D", Texts.Culture))

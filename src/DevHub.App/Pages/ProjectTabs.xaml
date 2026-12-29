@@ -98,7 +98,7 @@
                     <Button x:Name="CheckAgainButton" Content="{l:T 'Build and check it again'}" Margin="0,8,0,0" Click="CheckAgain_Click" />
                     <TextBlock x:Name="CheckResult" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
 
-                    <TextBlock Text="{l:T 'Save this project as one ZIP file, with every version and what you typed into the app. Anyone with the file can read it.'}"
+                    <TextBlock x:Name="ExportNote" Text="{l:T 'Save this project as one ZIP file, with every version and what you typed into the app. Anyone with the file can read it.'}"
                                TextWrapping="Wrap" Margin="0,16,0,0" />
                     <Button x:Name="ExportButton" Content="{l:T 'Save as a ZIP file'}" Margin="0,8,0,0" Click="Export_Click" />
                     <ItemsControl x:Name="Files" Focusable="False" Margin="0,8,0,0">

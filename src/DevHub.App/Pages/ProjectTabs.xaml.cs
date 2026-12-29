@@ -83,6 +83,8 @@ public partial class ProjectTabs : UserControl
         _project = project;
         Versions.ItemsSource = versions;
         CheckAgainButton.Visibility = LastCheck.Visibility = canCheck ? Visibility.Visible : Visibility.Collapsed;
+        // A ZIP would not hold the code of a GitHub app, so it isn't offered there.
+        ExportButton.Visibility = ExportNote.Visibility = project.GitHub is null ? Visibility.Visible : Visibility.Collapsed;
         Fill();
     }
 
