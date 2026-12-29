@@ -79,7 +79,7 @@ public sealed class AppBuildTests : AppBuilderTestBase
         Assert.Equal(2, report.Repairs);
         Assert.Contains("You may not write Checks/Checks.cs", change.Requests[1]);
         Assert.Contains("Make the title bigger", change.Requests[0]);
-        Assert.Equal(StockApp.ChecksCode.Trim(), Read("Checks/Checks.cs").Trim());
+        Assert.Equal(StockApp.ChecksCode.ReplaceLineEndings().Trim(), Read("Checks/Checks.cs").ReplaceLineEndings().Trim());
         Assert.Contains("Title=\"New\"", Read("App/MainWindow.xaml"));
     }
 }
@@ -165,8 +165,9 @@ public sealed class ToolchainLimitTests : AppBuilderTestBase
         File.WriteAllText(Path.Combine(_draft, "Logic", "AppLogic.cs"), "namespace MyApp; public class AppLogic { }");
         File.WriteAllText(Path.Combine(_draft, "Checks", "Checks.cs"), "");
         using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(700));
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var watch = new System.Diagnostics.Stopwatch();
+        stop.Token.Register(watch.Start);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new AppToolchain().CheckAsync(_draft, stop.Token));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5.7), $"It took {watch.Elapsed}.");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"It took {watch.Elapsed}.");
     }
 }

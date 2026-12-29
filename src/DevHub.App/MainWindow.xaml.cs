@@ -107,7 +107,8 @@ public partial class MainWindow : Window
     private void Plan_Click(object sender, RoutedEventArgs e)
     {
         var idea = Idea.Text;
-        Run(cancel => _builder.PlanAsync(idea, Progress(), cancel), plan =>
+        var progress = Progress();
+        Run(cancel => _builder.PlanAsync(idea, progress, cancel), plan =>
         {
             _plan = plan;
             _plannedIdea = idea;
@@ -235,7 +236,7 @@ public partial class MainWindow : Window
         if (_link is not null) Process.Start(new ProcessStartInfo(_link) { UseShellExecute = true })?.Dispose();
     }
 
-    /// <summary>Adds each step to the list as it starts.</summary>
+    /// <summary>Adds each step to the list as it starts. Call it on the screen's thread, outside <see cref="Run"/>.</summary>
     private Progress<string> Progress() => new(step => Steps.Items.Add(new TextBlock { Text = step, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) }));
 
     /// <summary>Runs work off the screen's thread, so the window never freezes, and explains any problem.</summary>

@@ -155,6 +155,7 @@ public partial class AppToolchain
         foreach (var (key, value) in environment ?? []) start.Environment[key] = value;
 
         using var process = Process.Start(start)!;
+        using var group = new ProcessGroup(process);
         using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         timer.CancelAfter(limit);
         try
@@ -166,8 +167,8 @@ public partial class AppToolchain
         }
         catch (OperationCanceledException)
         {
-            process.Kill(entireProcessTree: true);
-            process.WaitForExit(5000);
+            group.End();
+            process.WaitForExit(2000);
             cancel.ThrowIfCancellationRequested();
             throw new TimeoutException();
         }
