@@ -4,6 +4,7 @@ Version 0.6.0. Automatic tests run on GitHub's Windows computers for every pull 
 
 | Commit | Where | Result |
 | --- | --- | --- |
+| `ee12843` (0.6.0) | Windows, GitHub Actions | 132 core tests and 3 window tests passed, and `DevHub.exe` opened |
 | `e467dcb` (0.5.0) | Windows, GitHub Actions | 126 core tests and 3 window tests passed, and `DevHub.exe` opened |
 | `a3c2c06` (0.4.0) | Windows, GitHub Actions | 121 core tests and 3 window tests passed, and `DevHub.exe` opened |
 | `add686a` (0.3.0, main) | Windows, GitHub Actions | 116 core tests and 3 window tests passed, and `DevHub.exe` opened |
@@ -29,11 +30,11 @@ The window tests visit the pages in English with light colors, and in Khmer with
 
 ## Tried by the owner
 
-On 2026-12-29, on the owner's Windows 11 PC: a backup of two projects to a real private repository, the first start of 0.3.0 with the settings and projects of 0.1, and bringing in one real GitHub app. The same app was tested, built and opened with 0.4.0.
+On 2026-12-29, on the owner's Windows 11 PC: a backup of two projects to a real private repository, the first start of 0.3.0 with the settings and projects of 0.1, and bringing in one real GitHub app. The same app was tested, built and opened with 0.4.0. A real Electron app was brought in, tested (67 passed), built and opened with practice data with 0.6.0.
 
 ## Not covered
 
-- Changing a GitHub app (0.5.0, 0.6.0) was tried with prepared answers, not with the real Codex. A real Electron app was not yet built by DevHub on the owner's PC.
+- Changing a GitHub app (0.5.0, 0.6.0) was tried with prepared answers, not with the real Codex.
 - The free AI and Codex answer from a script in these tests. They were tried for real with version 0.1 on the owner's PC, not with 0.2.
 - Khmer wording was not checked by a person who reads Khmer.
 - The pictures were checked by the tests, not looked at by a person.

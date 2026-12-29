@@ -2,7 +2,12 @@
 
 Newest first. The version is set in `Directory.Build.props`.
 
-## 0.6.0 (in review)
+## 0.6.1 (in review)
+
+- **Make this change** is next to its text box, and a finished change comes into view by itself. On the owner's screen the button was hidden below the edge.
+- A large window gives the page of a GitHub app more room.
+
+## 0.6.0
 
 - **GitHub apps made with Electron** can be tested, built, opened and changed in your own words, like .NET apps. The app needs a `build:win` script and a lock file, and its tests must use Node's own test runner.
 - **Practice data.** An Electron app opened from DevHub keeps its data in the project's folder, so the owner's real data is not touched. Its tests run with an empty home folder.
