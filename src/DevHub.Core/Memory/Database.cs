@@ -34,6 +34,9 @@ public sealed class Database
         CREATE INDEX events_by_project ON events (project_id, id);
         CREATE TABLE permissions (command TEXT PRIMARY KEY, allowed INTEGER NOT NULL);
         """,
+        """
+        CREATE TABLE github_branches (full_name TEXT PRIMARY KEY, branch TEXT NOT NULL);
+        """,
     ];
 
     private readonly string _file;

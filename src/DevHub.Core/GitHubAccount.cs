@@ -11,7 +11,7 @@ namespace DevHub.Core;
 /// The owner's GitHub account. Uses the sign-in that Git on this PC already has. If there is none, the program that
 /// comes with Git for Windows asks for it and keeps it in Windows' own password store. DevHub never writes it to a file.
 /// </summary>
-public sealed class GitHubAccount : IBackupAccount
+public sealed partial class GitHubAccount : IBackupAccount
 {
     public const string RepositoryName = "DevHub-Backup";
     private static readonly TimeSpan SignInLimit = TimeSpan.FromMinutes(5);
@@ -30,7 +30,10 @@ public sealed class GitHubAccount : IBackupAccount
         _signIn = signIn;
     }
 
-    public async Task<BackupPlace?> FindAsync(bool create, CancellationToken cancel)
+    public Task<BackupPlace?> FindAsync(bool create, CancellationToken cancel) => SignedInAsync(token => UseAsync(token, create, cancel), cancel);
+
+    /// <summary>Does something with a sign-in that GitHub accepts, and asks for a new one if needed.</summary>
+    private async Task<T> SignedInAsync<T>(Func<string, Task<T>> use, CancellationToken cancel)
     {
         try
         {
@@ -38,7 +41,7 @@ public sealed class GitHubAccount : IBackupAccount
             // programs too, so it is never changed here.
             if (Value(await _signIn("saved", Host, cancel), "password") is { } saved)
             {
-                try { return await UseAsync(saved, create, cancel); }
+                try { return await use(saved); }
                 catch (RefusedException) { } // It is old, or may not reach private repositories. Ask for a new one.
             }
 
@@ -49,9 +52,9 @@ public sealed class GitHubAccount : IBackupAccount
                     ?? throw new DevHubException("The GitHub sign-in didn't finish.", "Try again, and follow the sign-in window.");
                 try
                 {
-                    var place = await UseAsync(token, create, cancel);
+                    var result = await use(token);
                     await _signIn("approve", credential, cancel);
-                    return place;
+                    return result;
                 }
                 catch (RefusedException) when (attempt == 0)
                 {
@@ -71,17 +74,20 @@ public sealed class GitHubAccount : IBackupAccount
     private sealed class RefusedException(string reason) : DevHubException(
         $"GitHub refused the request ({reason}).", "Check on github.com that your account can create private repositories, then try again.");
 
+    private async Task<string> LoginAsync(string token, CancellationToken cancel)
+    {
+        using var user = await SendAsync(HttpMethod.Get, "user", token, null, cancel);
+        var login = (await ReadAsync(user, cancel)).GetProperty("login").GetString()!;
+        // Without this permission GitHub hides private repositories, and they would seem to be missing.
+        if (user.Headers.TryGetValues("X-OAuth-Scopes", out var scopes)
+            && !string.Join(',', scopes).Split(',', StringSplitOptions.TrimEntries).Contains("repo"))
+            throw new RefusedException("the sign-in can't use private repositories");
+        return login;
+    }
+
     private async Task<BackupPlace?> UseAsync(string token, bool create, CancellationToken cancel)
     {
-        string login;
-        using (var user = await SendAsync(HttpMethod.Get, "user", token, null, cancel))
-        {
-            login = (await ReadAsync(user, cancel)).GetProperty("login").GetString()!;
-            // Without this permission GitHub hides private repositories, and the backup would seem to be missing.
-            if (user.Headers.TryGetValues("X-OAuth-Scopes", out var scopes)
-                && !string.Join(',', scopes).Split(',', StringSplitOptions.TrimEntries).Contains("repo"))
-                throw new RefusedException("the sign-in can't use private repositories");
-        }
+        var login = await LoginAsync(token, cancel);
 
         JsonElement repository;
         using (var found = await SendAsync(HttpMethod.Get, $"repos/{login}/{RepositoryName}", token, null, cancel))

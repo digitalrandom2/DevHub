@@ -55,7 +55,7 @@ public sealed class MemoryTests : IDisposable
         var library = Library();
         Assert.Contains(library.All(), p => p.Id == "old");
         library.Memory.Log(EventLevel.Info, "Test", "works");
-        Assert.True(File.Exists(Path.Combine(Settings, "devhub.db.before-2")));
+        Assert.True(File.Exists(Path.Combine(Settings, "devhub.db.before-3")));
     }
 
     [Fact]

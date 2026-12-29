@@ -159,4 +159,43 @@ public sealed class BackupTests : IDisposable
     public async Task A_sign_in_without_private_repositories_is_not_mistaken_for_a_missing_backup() =>
         Assert.Contains("private repositories", (await Assert.ThrowsAnyAsync<DevHubException>(
             () => SignInWith(Accepts("weak", "gist"), "weak", "weak", "weak"))).Message);
+
+    [Fact]
+    public async Task GitHub_apps_are_listed_and_looked_at_without_changing_anything()
+    {
+        const string repository = """{"name":"shop","full_name":"sam/shop","private":true,"archived":false,"default_branch":"main","pushed_at":"2026-12-01T09:00:00Z","language":"C#","description":null}""";
+        static string Commit(string date, string text) => $$$"""[{"commit":{"committer":{"date":"{{{date}}}"},"message":"{{{text}}}\n\nmore"}}]""";
+        var github = new FakeGitHub(r => r.RequestUri!.PathAndQuery switch
+        {
+            "/user" => (HttpStatusCode.OK, """{"login":"sam"}"""),
+            var p when p.StartsWith("/user/repos?") && p.EndsWith("&page=1") => (HttpStatusCode.OK, $"[{repository},{repository.Replace("shop", "DevHub-Backup")}]"),
+            var p when p.StartsWith("/repos/sam/shop/branches?") => (HttpStatusCode.OK, """[{"name":"main"},{"name":"fix/a&b"}]"""),
+            "/repos/sam/shop/commits?per_page=1&sha=main" => (HttpStatusCode.OK, Commit("2026-11-01T09:00:00Z", "First")),
+            "/repos/sam/shop/commits?per_page=1&sha=fix%2Fa%26b" => (HttpStatusCode.OK, Commit("2026-12-01T09:00:00Z", "Second")),
+            "/repos/sam/shop/languages" => (HttpStatusCode.OK, """{"XAML":10,"C#":90}"""),
+            var p when p.StartsWith("/repos/sam/shop/pulls?state=open") => (HttpStatusCode.OK, "[{}]"),
+            "/repos/sam/shop/compare/main...fix%2Fa%26b?per_page=1" => (HttpStatusCode.OK, """{"ahead_by":3,"behind_by":1}"""),
+            "/repos/sam/shop/actions/runs?per_page=1&branch=fix%2Fa%26b" => (HttpStatusCode.OK, """{"workflow_runs":[{"name":"Build","status":"completed","conclusion":"success","created_at":"2026-12-01T09:05:00Z"}]}"""),
+            _ => (HttpStatusCode.NotFound, "{}"),
+        });
+        var account = new GitHubAccount(github, SignIn);
+        var app = Assert.Single(await account.ListAsync(default));
+        Assert.Equal(("sam/shop", true, "main"), (app.FullName, app.Private, app.DefaultBranch));
+        var details = await account.DetailsAsync(app, default);
+        Assert.Equal(["fix/a&b", "main"], details.Branches.Select(b => b.Name));
+        Assert.Equal(("Second", 1, null), (details.Branches[0].LastChange, details.OpenPullRequests, details.Release));
+        Assert.Equal(["C#", "XAML"], details.Languages);
+        var state = await account.BranchAsync(app, "fix/a&b", default);
+        Assert.Equal((3, 1, "success"), (state.Ahead, state.Behind, state.LastRun!.Result));
+        Assert.Null((await account.BranchAsync(app, "main", default)).LastRun);
+        Assert.All(github.Requests, r => Assert.StartsWith("GET ", r));
+    }
+
+    [Fact]
+    public async Task Too_many_requests_are_not_mistaken_for_an_empty_app()
+    {
+        var github = new FakeGitHub(_ => (HttpStatusCode.TooManyRequests, "{}"));
+        var app = new GitHubProject("sam/shop", "shop", true, false, "main", default, null, null);
+        Assert.Contains("slow down", (await Assert.ThrowsAsync<DevHubException>(() => new GitHubAccount(github, SignIn).DetailsAsync(app, default))).Message);
+    }
 }

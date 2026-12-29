@@ -174,6 +174,15 @@ public sealed partial class ProjectMemory(Database database)
     internal void SetPermission(string command, bool allowed) => database.Execute(
         "INSERT INTO permissions (command, allowed) VALUES ($c, $a) ON CONFLICT (command) DO UPDATE SET allowed = $a", ("$c", command), ("$a", allowed));
 
+    // ---- GitHub
+
+    /// <summary>The branch the owner works on in a GitHub project, if they chose one.</summary>
+    public string? GitHubBranch(string fullName) =>
+        database.Read("SELECT branch FROM github_branches WHERE full_name = $n", r => r.GetString(0), ("$n", fullName)).FirstOrDefault();
+
+    public void SetGitHubBranch(string fullName, string branch) => database.Execute(
+        "INSERT INTO github_branches (full_name, branch) VALUES ($n, $b) ON CONFLICT (full_name) DO UPDATE SET branch = $b", ("$n", fullName), ("$b", branch));
+
     // ---- Search
 
     /// <summary>Finds words in project names, features and events.</summary>

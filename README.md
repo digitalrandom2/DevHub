@@ -16,7 +16,8 @@ DevHub will let someone who has never written code turn an idea, in English or K
 | Free local AI, plan, locked checks, build and repair | Built |
 | Codex as an optional reviewer, using your ChatGPT plan | Built |
 | Private backup to GitHub, and bringing everything back on a new PC | Built. Still to be tried with a real account |
-| Managing existing GitHub projects | Next |
+| Seeing existing GitHub apps, without changing them | Built. Still to be tried with a real account |
+| Bringing in and changing existing GitHub apps | Next |
 | Claude Code as a second reviewer, automatic backup, installer | Not started |
 
 More detail: [feature registry](docs/FEATURE_REGISTRY.md), [changelog](CHANGELOG.md), [test report](docs/TEST_REPORT.md).
