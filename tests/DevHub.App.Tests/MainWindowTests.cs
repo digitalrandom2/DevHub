@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using DevHub.Core;
+using DevHub.Core.Tests;
 
 namespace DevHub.App.Tests;
 
@@ -13,7 +14,7 @@ namespace DevHub.App.Tests;
 public sealed class MainWindowTests
 {
     [Fact]
-    public void The_owner_can_create_change_keep_and_go_back()
+    public void The_owner_can_describe_build_try_keep_change_and_go_back()
     {
         Exception? failure = null;
         var thread = new Thread(() =>
@@ -23,7 +24,7 @@ public sealed class MainWindowTests
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromMinutes(1)), "The window stopped responding.");
+        Assert.True(thread.Join(TimeSpan.FromMinutes(4)), "The window stopped responding.");
         if (failure is not null) throw new Xunit.Sdk.XunitException(failure.ToString());
     }
 
@@ -33,7 +34,12 @@ public sealed class MainWindowTests
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         ProjectLibrary Library() => new(Path.Combine(temp, "settings"), Path.Combine(temp, "projects"));
 
-        var window = new MainWindow(Library()) { Confirm = _ => true };
+        var ai = new ScriptedAi(
+            StockApp.Plan,
+            StockApp.EmptyLogic + StockApp.Checks, StockApp.Logic(), StockApp.Window(),
+            StockApp.Logic(), StockApp.Window(title: "New title"));
+
+        var window = new MainWindow(Library(), ai, new AppToolchain()) { Confirm = _ => true };
         window.Show();
         Settle(window);
         Screenshot(window, "1-welcome");
@@ -47,66 +53,85 @@ public sealed class MainWindowTests
         Click(window, "CreateButton");
         var project = Assert.Single(Library().All());
         Assert.Equal(project.Name, Find<TextBlock>(window, "Heading").Text);
-
         Assert.Contains("There is no app in it yet", Find<TextBlock>(window, "Status").Text);
 
-        SaveChange(window, project, "one", "Added the first screen");
-        Assert.Equal("Your app is saved.", Find<TextBlock>(window, "Status").Text);
-        SaveChange(window, project, "two", "Made the buttons bigger");
-        Screenshot(window, "2-versions");
+        Find<TextBox>(window, "Idea").Text = "កម្មវិធីគ្រប់គ្រងសន្និធិទំនិញ";
+        Screenshot(window, "2-describe");
+        Click(window, "PlanButton");
+        Screenshot(window, "3-plan");
+        Click(window, "BuildButton", () => Screenshot(window, "4-building"));
+        NoProblem(window);
+        Assert.Contains("All 3 checks passed", Find<TextBlock>(window, "Proof").Text);
+        Screenshot(window, "5-ready");
+
+        // Trying opens the real app. Keeping closes it first.
+        Click(window, "TryButton");
+        NoProblem(window);
+        Click(window, "KeepButton");
+        NoProblem(window);
+        var layout = Path.Combine(project.Folder, "app", "App", "MainWindow.xaml");
+        Assert.DoesNotContain("New title", File.ReadAllText(layout));
+        Assert.False(Directory.Exists(Path.Combine(project.Folder, "draft")));
+
+        Find<TextBox>(window, "ChangeText").Text = "Change the title";
+        Screenshot(window, "6-kept");
+        Click(window, "ChangeButton");
+        NoProblem(window);
+        Click(window, "KeepButton");
+        NoProblem(window);
+        Assert.Contains("New title", File.ReadAllText(layout));
 
         // The version below the current one.
         var versions = Find<ListBox>(window, "Versions");
+        Assert.Equal(["Change the title", "First version", "Empty project"], versions.Items.Cast<VersionRow>().Select(v => v.Version.Name));
         var row = (ListBoxItem)versions.ItemContainerGenerator.ContainerFromIndex(1);
         Press(window, Descendants(row).OfType<Button>().Single());
-        Assert.Equal("one", File.ReadAllText(Path.Combine(project.Folder, "app", "main.txt")));
+        Assert.DoesNotContain("New title", File.ReadAllText(layout));
         Assert.Equal(4, versions.Items.Count);
-
-        Click(window, "StartButton");
-        Screenshot(window, "3-changing");
-        Click(window, "DiscardButton");
-        Assert.False(Directory.Exists(Path.Combine(project.Folder, "draft")));
         window.Close();
 
         // A new window shows the same project and versions.
-        var again = new MainWindow(Library());
+        var again = new MainWindow(Library(), ai, new AppToolchain());
         again.Show();
         Settle(again);
         Assert.Equal(4, Find<ListBox>(again, "Versions").Items.Count);
         again.Close();
     }
 
-    private static void SaveChange(MainWindow window, Project project, string text, string name)
-    {
-        Click(window, "StartButton");
-        File.WriteAllText(Path.Combine(project.Folder, "draft", "main.txt"), text);
-        Find<TextBox>(window, "VersionName").Text = name;
-        Click(window, "KeepButton");
-        Assert.Equal(text, File.ReadAllText(Path.Combine(project.Folder, "app", "main.txt")));
-    }
+    private static void NoProblem(MainWindow window) =>
+        Assert.True(Find<Border>(window, "Notice").Visibility == Visibility.Collapsed, Find<TextBlock>(window, "NoticeText").Text);
 
     private static T Find<T>(MainWindow window, string name) where T : class => (T)window.FindName(name);
 
-    private static void Click(MainWindow window, string name) => Press(window, Find<Button>(window, name));
+    private static void Click(MainWindow window, string name, Action? meanwhile = null) => Press(window, Find<Button>(window, name), meanwhile);
 
-    private static void Press(MainWindow window, Button button)
+    private static void Press(MainWindow window, Button button, Action? meanwhile = null)
     {
         Assert.True(button.IsVisible && button.IsEnabled, $"\"{button.Content}\" can't be clicked.");
         button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        if (meanwhile is not null)
+        {
+            Idle(window);
+            meanwhile();
+        }
         Settle(window);
     }
 
     /// <summary>Lets the window work until it is ready for the next click.</summary>
     private static void Settle(MainWindow window)
     {
-        var root = Find<Grid>(window, "Root");
-        do
-        {
-            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-            Thread.Sleep(10);
-        }
-        while (!root.IsEnabled);
+        do Idle(window);
+        while (window.IsWorking);
+        // Opening a new project starts just after creating it ends.
+        Idle(window);
+        while (window.IsWorking) Idle(window);
         window.UpdateLayout();
+    }
+
+    private static void Idle(MainWindow window)
+    {
+        window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        Thread.Sleep(10);
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)

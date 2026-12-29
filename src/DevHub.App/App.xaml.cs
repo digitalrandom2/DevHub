@@ -14,7 +14,7 @@ public partial class App : Application
         var projects = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "DevHub Projects");
         try
         {
-            new MainWindow(new ProjectLibrary(settings, projects)).Show();
+            new MainWindow(new ProjectLibrary(settings, projects), new LocalAiEngine(), new AppToolchain()).Show();
         }
         catch (Exception problem)
         {

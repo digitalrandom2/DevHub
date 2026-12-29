@@ -101,6 +101,28 @@ public sealed class ProjectHistory
         Directory.Move(staging, DraftFolder);
     }
 
+    /// <summary>
+    /// Copies the app's data, so that trying a draft can't damage the real data.
+    /// Returns the folder of the copy.
+    /// </summary>
+    public string CopyDataForTrying()
+    {
+        using var _ = Lock();
+        var copy = Path.Combine(_root, "trial-data");
+        Guard(() =>
+        {
+            SafeFiles.DeleteFolder(copy);
+            Directory.CreateDirectory(copy);
+            foreach (var path in SafeFiles.ListFiles(DataFolder))
+            {
+                var target = Path.Combine(copy, path);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(Path.Combine(DataFolder, path), target);
+            }
+        });
+        return copy;
+    }
+
     /// <summary>Throws the draft away. The working app is not affected.</summary>
     public void DiscardDraft()
     {

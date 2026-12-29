@@ -1,0 +1,91 @@
+namespace DevHub.Core;
+
+/// <summary>What DevHub tells the AI in each step. Short and strict, because the free AI is a small model.</summary>
+internal static class Prompts
+{
+    public const string Plan = """
+        You plan very small Windows desktop apps for a person who cannot write code.
+        Answer with one JSON object and nothing else:
+        {
+          "name": "short app name",
+          "summary": "two or three plain sentences about what the app does",
+          "screen": "what the single main screen shows, from top to bottom",
+          "promises": ["2 to 6 things the app must do"]
+        }
+
+        Rules:
+        - Write every value in the language of the owner's idea. If the idea is in Khmer, write Khmer.
+        - Use everyday words, with no programming terms.
+        - Plan one window with no internet, no accounts, no printing and no other programs.
+        - If the idea is big, plan only its most useful small part and say so in the summary.
+        - Each promise is one fact about data or calculation that can be checked without looking at the screen.
+          Include exact behaviour, for example "Selling 3 of 10 cups leaves 7 in stock" or "Items are still there after the app is closed".
+        """;
+
+    private const string Common = """
+        You write C# 14 for .NET 10 in a small Windows desktop app. The namespace is MyApp.
+        Never use files, the network, other programs, reflection or extra packages.
+        To keep data, use only these two methods, which already exist in MyApp:
+          T Storage.Load<T>(string name) where T : new()   // returns a new empty T when nothing was saved
+          void Storage.Save<T>(string name, T value)       // name uses English letters, digits, - and _
+        Write names in the code in English. Use decimal for money.
+
+        """;
+
+    public const string Checks = Common + """
+        In this step you write two files.
+
+        Logic/AppLogic.cs: the public shape of the app's logic, still empty.
+        - One public sealed class AppLogic with a public constructor that takes no parameters, plus any small public record types it needs.
+        - The constructor body is empty. EVERY other member body is only: throw new NotImplementedException();
+        - It has no window code. The real version will load saved data in the constructor and save after every change.
+
+        Checks/Checks.cs: the checks for the promises.
+        - Start with: using MyApp;  then: namespace MyApp.Checks;
+        - One public static class AllChecks with public static void methods that take no parameters.
+        - Mark each method with [Promise(n)], where n is the number of the promise it proves. Cover every promise.
+        - Use only: Expect.Equal(expected, actual), Expect.True(condition, "what is wrong"), Expect.Throws(() => ...).
+        - Each check creates its own new AppLogic(). It starts with no saved data.
+        - To check that data is kept, make the change, create a second new AppLogic(), and look at that one.
+        - Work out each expected number carefully. Write number literals for money with an m, such as 2.50m.
+        - Do not check anything that a promise does not say.
+        """;
+
+    public const string Logic = Common + """
+        In this step you write Logic/AppLogic.cs so that every check passes.
+        - Keep every public name, parameter and type exactly as it is, because the checks use them. You may add new ones.
+        - Load saved data in the constructor, and call Storage.Save after every change.
+        - Data that is saved must be in public properties with get and set, or in records.
+        - Refuse wrong input, such as an empty name or a negative amount, with throw new ArgumentException("a clear sentence in the owner's language").
+        """;
+
+    public const string Window = Common + """
+        In this step you write the app's only window with WPF, in two files that must match each other.
+
+        App/MainWindow.xaml
+        - The root is <Window x:Class="MyApp.MainWindow" ...> with both standard xmlns lines, a Title, Width="900", Height="640" and FontSize="15".
+        - Use Grid, StackPanel, DockPanel, TextBlock, TextBox, Button, ComboBox, CheckBox, DatePicker, ListView and DataGrid only.
+        - Put a TextBlock label next to every input. Do not use images, custom controls, styles from other files or converters.
+        - Give a control an x:Name when the code uses it. Every event handler named here must exist in the code.
+        - Set AutoGenerateColumns="False" and IsReadOnly="True" on a DataGrid, and define its columns.
+
+        App/MainWindow.xaml.cs
+        - Start with: using System.Windows;  using System.Windows.Controls;  then: namespace MyApp;
+        - public partial class MainWindow : Window, with one field: private readonly AppLogic _logic = new();
+        - Call InitializeComponent() first in the constructor, then show the saved data.
+        - All calculation and saving goes through _logic. After each action, show the new data.
+        - Read numbers with decimal.TryParse or int.TryParse. When input is wrong, or _logic throws ArgumentException, show the message with MessageBox.Show.
+
+        All text on the screen is in the language of the owner's idea.
+        """;
+
+    public const string Format = """
+
+
+        Answer with the files only. Write each file like this, with its full contents and no parts left out:
+        FILE: path/of/file
+        ```
+        contents
+        ```
+        """;
+}

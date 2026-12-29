@@ -1,7 +1,9 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using DevHub.Core;
 
 namespace DevHub.App;
@@ -18,18 +20,34 @@ public sealed record VersionRow(AppVersion Version, bool CanGoBack)
 public partial class MainWindow : Window
 {
     private readonly ProjectLibrary _library;
+    private readonly AppToolchain _tools;
+    private readonly AppBuilder _builder;
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly Stopwatch _elapsed = new();
     private ProjectHistory? _history;
+    private AppPlan? _plan;
+    private string _plannedIdea = "";
+    private CancellationTokenSource? _work;
+    private string? _link;
+    private Process? _trying;
     private bool _refreshing;
+    private bool _closeWhenDone;
 
     /// <summary>Asks before work is thrown away. Tests replace it.</summary>
     public Func<string, bool> Confirm { get; set; }
 
-    public MainWindow(ProjectLibrary library)
+    /// <summary>True while DevHub is doing something.</summary>
+    public bool IsWorking => _work is not null;
+
+    public MainWindow(ProjectLibrary library, IAiEngine ai, AppToolchain tools)
     {
         InitializeComponent();
         _library = library;
+        _tools = tools;
+        _builder = new AppBuilder(ai, tools);
         Confirm = question =>
             MessageBox.Show(this, question, "DevHub", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+        _clock.Tick += (_, _) => ShowElapsed();
         ShowProjects(null);
         if (Projects.Items.Count > 0) Projects.SelectedIndex = 0;
     }
@@ -39,10 +57,26 @@ public partial class MainWindow : Window
         ? $"{known.Message} {(known.WorkIsSafe ? "Your saved work is safe." : "Your saved work may be affected.")} {known.NextStep}"
         : $"Something unexpected went wrong. Close DevHub and open it again. Details: {problem.Message}";
 
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        // Let the build stop cleanly first. It continues from the last finished step next time.
+        if (_work is { } work)
+        {
+            e.Cancel = true;
+            _closeWhenDone = true;
+            work.Cancel();
+        }
+        else
+        {
+            CloseTrial();
+        }
+        base.OnClosing(e);
+    }
+
     private void Create_Click(object sender, RoutedEventArgs e)
     {
         var name = ProjectName.Text;
-        Run(() => _library.Create(name), project =>
+        Run(_ => Task.FromResult(_library.Create(name)), project =>
         {
             ProjectName.Clear();
             ShowProjects(project.Id);
@@ -51,70 +85,208 @@ public partial class MainWindow : Window
 
     private void Projects_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_refreshing || Projects.SelectedItem is not Project project) return;
+        if (!_refreshing && Projects.SelectedItem is Project project) OpenProject(project);
+    }
+
+    private void OpenProject(Project project)
+    {
         _history = null;
+        _plan = null;
         Details.Visibility = Visibility.Collapsed;
-        Run(() => _library.Open(project), history =>
+        Run(_ => Task.FromResult(_library.Open(project)), history =>
         {
             _history = history;
             Heading.Text = project.Name;
-            VersionName.Clear();
-            ShowProject();
+            Idea.Clear();
+            Proof.Text = "";
+            ChangeText.Clear();
+            Details.Visibility = Visibility.Visible;
         });
     }
 
-    private void Start_Click(object sender, RoutedEventArgs e) => Change(history => history.StartDraft());
+    private void Plan_Click(object sender, RoutedEventArgs e)
+    {
+        var idea = Idea.Text;
+        Run(cancel => _builder.PlanAsync(idea, Progress(), cancel), plan =>
+        {
+            _plan = plan;
+            _plannedIdea = idea;
+        }, longWork: true);
+    }
+
+    private void EditIdea_Click(object sender, RoutedEventArgs e)
+    {
+        _plan = null;
+        ShowProject();
+        Idea.Focus();
+    }
+
+    private void Build_Click(object sender, RoutedEventArgs e)
+    {
+        if (_history is not { } history || _plan is not { } plan) return;
+        var idea = _plannedIdea;
+        Build(() =>
+        {
+            history.StartDraft();
+            AppBuilder.Prepare(history.DraftFolder, idea, plan);
+        }, () => _plan = null);
+    }
+
+    private void Change_Click(object sender, RoutedEventArgs e)
+    {
+        if (_history is not { } history) return;
+        var change = ChangeText.Text;
+        Build(() =>
+        {
+            history.StartDraft();
+            try
+            {
+                AppBuilder.PrepareChange(history.DraftFolder, change);
+            }
+            catch
+            {
+                history.DiscardDraft();
+                throw;
+            }
+        }, ChangeText.Clear);
+    }
+
+    private void Continue_Click(object sender, RoutedEventArgs e) => Build(() => { }, () => { });
+
+    private void Build(Action prepare, Action prepared)
+    {
+        if (_history is not { } history) return;
+        var progress = Progress();
+        var ready = new Progress<bool>(_ => prepared());
+        Run(async cancel =>
+        {
+            prepare();
+            ((IProgress<bool>)ready).Report(true);
+            return await _builder.BuildAsync(history.DraftFolder, progress, cancel);
+        }, report => Proof.Text = $"All {report.Checks.Count} checks passed, and the window opened. "
+            + "Trying it uses a copy of your data, so nothing you type is kept.", longWork: true);
+    }
+
+    private void Stop_Click(object sender, RoutedEventArgs e) => _work?.Cancel();
+
+    private void Try_Click(object sender, RoutedEventArgs e)
+    {
+        if (_history is not { } history) return;
+        CloseTrial();
+        Open(history.DraftFolder, history.CopyDataForTrying, process => _trying = process);
+    }
+
+    private void Open_Click(object sender, RoutedEventArgs e)
+    {
+        if (_history is { } history) Open(history.AppFolder, () => history.DataFolder, process => process.Dispose());
+    }
+
+    /// <summary>Closes the app being tried, because Windows can't move files that are in use.</summary>
+    private void CloseTrial()
+    {
+        if (_trying is not { } process) return;
+        _trying = null;
+        using (process)
+        {
+            // It only holds a copy of the data, so nothing is lost if it has to be ended.
+            if (process.HasExited || (process.CloseMainWindow() && process.WaitForExit(2000))) return;
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit(2000);
+        }
+    }
+
+    private void Open(string folder, Func<string> data, Action<Process> opened) => Run(async cancel =>
+    {
+        if (!AppToolchain.IsBuilt(folder))
+        {
+            await _tools.EnsureReadyAsync(cancel);
+            var build = await _tools.BuildAppAsync(folder, cancel);
+            if (!build.Passed)
+                throw new DevHubException("Your app couldn't be prepared.", "Close it if it is open, then try again.");
+        }
+        return _tools.Open(folder, data());
+    }, opened);
 
     private void Keep_Click(object sender, RoutedEventArgs e)
     {
-        var name = VersionName.Text;
-        Change(history => history.KeepDraft(name), VersionName.Clear);
+        if (_history is not { } history) return;
+        CloseTrial();
+        var name = AppBuilder.LoadState(history.DraftFolder)?.Change ?? "First version";
+        Run(_ => Task.FromResult(history.KeepDraft(name.Length <= 100 ? name : name[..97] + "...")), _ => { });
     }
 
     private void Discard_Click(object sender, RoutedEventArgs e)
     {
-        if (Confirm("Throw this change away? It can't be brought back. Your working app stays as it is."))
-            Change(history => history.DiscardDraft(), VersionName.Clear);
+        if (_history is not { } history || !Confirm("Throw this away? It can't be brought back. Your saved versions stay as they are.")) return;
+        CloseTrial();
+        // Put the description back, so that the owner can improve it instead of typing it again.
+        var idea = AppBuilder.LoadState(history.DraftFolder)?.Idea ?? "";
+        Run(_ => { history.DiscardDraft(); return Task.FromResult(true); }, _ => Idea.Text = idea);
     }
 
     private void GoBack_Click(object sender, RoutedEventArgs e)
     {
-        if (((FrameworkElement)sender).DataContext is VersionRow row) Change(history => history.GoBackTo(row.Version.Id));
+        if (_history is { } history && ((FrameworkElement)sender).DataContext is VersionRow row)
+            Run(_ => Task.FromResult(history.GoBackTo(row.Version.Id)), _ => { });
     }
 
-    private void OpenApp_Click(object sender, RoutedEventArgs e) => OpenFolder(_history?.AppFolder);
-    private void OpenDraft_Click(object sender, RoutedEventArgs e) => OpenFolder(_history?.DraftFolder);
-
-    private void OpenFolder(string? folder)
+    private void NoticeLink_Click(object sender, RoutedEventArgs e)
     {
-        if (folder is not null) Run(() => Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true }), _ => { });
+        if (_link is not null) Process.Start(new ProcessStartInfo(_link) { UseShellExecute = true })?.Dispose();
     }
 
-    private void Change(Action<ProjectHistory> action, Action? then = null)
-    {
-        if (_history is not { } history) return;
-        Run(() => { action(history); return true; }, _ => { then?.Invoke(); ShowProject(); });
-    }
+    /// <summary>Adds each step to the list as it starts.</summary>
+    private Progress<string> Progress() => new(step => Steps.Items.Add(new TextBlock { Text = step, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) }));
 
     /// <summary>Runs work off the screen's thread, so the window never freezes, and explains any problem.</summary>
-    private async void Run<T>(Func<T> work, Action<T> show)
+    private async void Run<T>(Func<CancellationToken, Task<T>> work, Action<T> done, bool longWork = false)
     {
+        if (_work is not null) return;
+        using var cancel = _work = new CancellationTokenSource();
         Notice.Visibility = Visibility.Collapsed;
-        Root.IsEnabled = false;
+        Sidebar.IsEnabled = false;
+        if (longWork)
+        {
+            Steps.Items.Clear();
+            Status.Text = "DevHub is working. You can use other programs while you wait.";
+            Show(WorkPanel);
+            Versions.IsEnabled = false;
+            _elapsed.Restart();
+            ShowElapsed();
+            _clock.Start();
+        }
+        else
+        {
+            Details.IsEnabled = false;
+        }
+
         try
         {
-            show(await Task.Run(work));
+            done(await Task.Run(() => work(cancel.Token)));
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            // The owner pressed Stop. The panel shows how to continue.
         }
         catch (Exception problem)
         {
             NoticeText.Text = Explain(problem);
+            _link = (problem as DevHubException)?.Link;
+            NoticeButton.Visibility = _link is null ? Visibility.Collapsed : Visibility.Visible;
             Notice.Visibility = Visibility.Visible;
         }
         finally
         {
-            Root.IsEnabled = true;
+            _clock.Stop();
+            _work = null;
+            Sidebar.IsEnabled = Details.IsEnabled = Versions.IsEnabled = true;
         }
+
+        if (_closeWhenDone) Close();
+        else ShowProject();
     }
+
+    private void ShowElapsed() => Elapsed.Text = $"{(int)_elapsed.Elapsed.TotalMinutes} min {_elapsed.Elapsed.Seconds} sec";
 
     private void ShowProjects(string? select)
     {
@@ -123,21 +295,48 @@ public partial class MainWindow : Window
         Projects.ItemsSource = projects;
         _refreshing = false;
         Welcome.Visibility = projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (select is not null) Projects.SelectedItem = projects.First(p => p.Id == select);
+        // Opening a project is work of its own, so it waits until the current work has ended.
+        if (select is not null) Dispatcher.BeginInvoke(() => Projects.SelectedItem = projects.First(p => p.Id == select));
+    }
+
+    private void Show(FrameworkElement panel)
+    {
+        foreach (var each in new FrameworkElement[] { IdeaPanel, PlanPanel, WorkPanel, PausedPanel, TryPanel, AppPanel })
+            each.Visibility = each == panel ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ShowProject()
     {
         if (_history is not { } history) return;
         var draft = history.HasDraft;
-        Status.Text = draft
-            ? "You have an unfinished change. Your working app stays as it is until you keep it."
-            : Directory.EnumerateFileSystemEntries(history.AppFolder).Any()
-                ? "Your app is saved."
-                : "This project is empty. There is no app in it yet.";
-        ReadyPanel.Visibility = draft ? Visibility.Collapsed : Visibility.Visible;
-        DraftPanel.Visibility = draft ? Visibility.Visible : Visibility.Collapsed;
+        if (draft)
+        {
+            var state = AppBuilder.LoadState(history.DraftFolder);
+            var finished = state?.Stage == BuildStage.Finished;
+            ContinueButton.Visibility = state is null ? Visibility.Collapsed : Visibility.Visible;
+            Status.Text = finished ? "Your app is ready to try. It is not kept yet."
+                : state is null ? "There is an unfinished change that DevHub can't continue."
+                : "Building stopped before it finished. DevHub can continue from the last finished step.";
+            if (Proof.Text.Length == 0) Proof.Text = "Trying it uses a copy of your data, so nothing you type is kept.";
+            Show(finished ? TryPanel : PausedPanel);
+        }
+        else if (_plan is not null)
+        {
+            Status.Text = "Read the plan. Nothing is built until you agree.";
+            PlanPanel.DataContext = _plan;
+            Show(PlanPanel);
+        }
+        else if (AppBuilder.LoadState(history.AppFolder) is not null)
+        {
+            Status.Text = "Your app is saved.";
+            Show(AppPanel);
+        }
+        else
+        {
+            Status.Text = "This project is empty. There is no app in it yet.";
+            Show(IdeaPanel);
+        }
+
         Versions.ItemsSource = history.Versions().Select(v => new VersionRow(v, !v.IsCurrent && !draft)).ToList();
-        Details.Visibility = Visibility.Visible;
     }
 }

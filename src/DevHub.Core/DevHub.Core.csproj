@@ -6,4 +6,10 @@
     <PackageReference Include="LibGit2Sharp" Version="0.32.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The starting point of every app that DevHub makes. It is copied, not compiled here. -->
+    <Compile Remove="Template/**" />
+    <EmbeddedResource Include="Template/**" LogicalName="Template/$([System.String]::Copy('%(RecursiveDir)').Replace('\\','/'))%(Filename)%(Extension)"
+                      Exclude="Template/**/bin/**;Template/**/obj/**" />
+  </ItemGroup>
 </Project>

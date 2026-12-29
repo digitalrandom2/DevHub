@@ -75,6 +75,18 @@ public sealed class ProjectHistoryTests : IDisposable
     }
 
     [Fact]
+    public void Trying_a_change_uses_a_copy_of_the_data()
+    {
+        var real = Path.Combine(_history.DataFolder, "stock.json");
+        File.WriteAllText(real, "real");
+        var copy = Path.Combine(_history.CopyDataForTrying(), "stock.json");
+        Assert.Equal("real", File.ReadAllText(copy));
+        File.WriteAllText(copy, "tried");
+        Assert.Equal("real", File.ReadAllText(real));
+        Assert.Equal("real", File.ReadAllText(Path.Combine(_history.CopyDataForTrying(), "stock.json")));
+    }
+
+    [Fact]
     public void Build_output_is_not_saved()
     {
         _history.StartDraft();

@@ -46,7 +46,7 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <DockPanel>
+        <DockPanel x:Name="Sidebar">
             <TextBlock DockPanel.Dock="Top" Text="My projects" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" />
             <StackPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
                 <Label Content="_New project name" Target="{Binding ElementName=ProjectName}" Padding="0,0,0,6" />
@@ -66,7 +66,11 @@
         <DockPanel Grid.Column="2">
             <Border x:Name="Notice" DockPanel.Dock="Top" Visibility="Collapsed" Background="#FFF4D6" BorderBrush="#B98900"
                     BorderThickness="1" CornerRadius="4" Padding="14,10" Margin="0,0,0,16">
-                <TextBlock x:Name="NoticeText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+                <DockPanel>
+                    <Button x:Name="NoticeButton" DockPanel.Dock="Right" Content="Open page" Margin="12,0,0,0"
+                            VerticalAlignment="Center" Click="NoticeLink_Click" />
+                    <TextBlock x:Name="NoticeText" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Assertive" />
+                </DockPanel>
             </Border>
 
             <TextBlock x:Name="Welcome" DockPanel.Dock="Top" TextWrapping="Wrap" FontSize="18"
@@ -74,21 +78,71 @@
 
             <DockPanel x:Name="Details" Visibility="Collapsed">
                 <TextBlock x:Name="Heading" DockPanel.Dock="Top" FontSize="26" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="Status" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,6,0,16" />
+                <TextBlock x:Name="Status" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,6,0,16" AutomationProperties.LiveSetting="Polite" />
 
-                <StackPanel x:Name="ReadyPanel" DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,20">
-                    <Button x:Name="StartButton" Style="{StaticResource Main}" Content="Start a change" Click="Start_Click" />
-                    <Button Content="Open app folder" Margin="10,0,0,0" Click="OpenApp_Click" />
+                <!-- Only one of these panels shows at a time. Each has one main button. -->
+                <StackPanel x:Name="IdeaPanel" DockPanel.Dock="Top" Margin="0,0,0,20">
+                    <Label Content="_What should your app do?" Target="{Binding ElementName=Idea}" Padding="0,0,0,6" />
+                    <TextBox x:Name="Idea" MaxLength="4000" Height="110" AcceptsReturn="True" TextWrapping="Wrap"
+                             VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" />
+                    <TextBlock Foreground="#555E6E" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"
+                               Text="Example: Keep a list of goods in my shop. I add what I buy, take away what I sell, and see what is running low." />
+                    <Button x:Name="PlanButton" Style="{StaticResource Main}" Content="Make a plan" Margin="0,10,0,0"
+                            HorizontalAlignment="Left" Click="Plan_Click" />
                 </StackPanel>
 
-                <StackPanel x:Name="DraftPanel" DockPanel.Dock="Top" Margin="0,0,0,20">
-                    <Label Content="_What did you change?" Target="{Binding ElementName=VersionName}" Padding="0,0,0,6" />
-                    <TextBox x:Name="VersionName" MaxLength="100" />
-                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button x:Name="KeepButton" Style="{StaticResource Main}" Content="Keep this change" Click="Keep_Click" />
-                        <Button Content="Open files to change" Margin="10,0,0,0" Click="OpenDraft_Click" />
+                <ScrollViewer x:Name="PlanPanel" DockPanel.Dock="Top" MaxHeight="460" VerticalScrollBarVisibility="Auto" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Name}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                        <TextBlock Text="The screen" FontWeight="SemiBold" Margin="0,14,0,0" />
+                        <TextBlock Text="{Binding Screen}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        <TextBlock Text="What DevHub will check" FontWeight="SemiBold" Margin="0,14,0,0" />
+                        <ItemsControl ItemsSource="{Binding Promises}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,4,0,0">
+                                        <TextBlock DockPanel.Dock="Left" Text="&#x2022;" Margin="2,0,8,0" />
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                            <Button x:Name="BuildButton" Style="{StaticResource Main}" Content="Build this app" Click="Build_Click" />
+                            <Button x:Name="EditIdeaButton" Content="Change my description" Margin="10,0,0,0" Click="EditIdea_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <StackPanel x:Name="WorkPanel" DockPanel.Dock="Top" Margin="0,0,0,20">
+                    <ProgressBar IsIndeterminate="True" Height="6" Foreground="#1F5FBF" AutomationProperties.Name="Working" />
+                    <ItemsControl x:Name="Steps" Focusable="False" Margin="0,10,0,0" />
+                    <TextBlock x:Name="Elapsed" Foreground="#555E6E" Margin="0,6,0,0" />
+                    <Button x:Name="StopButton" Content="Stop" Margin="0,12,0,0" HorizontalAlignment="Left" Click="Stop_Click" />
+                </StackPanel>
+
+                <StackPanel x:Name="PausedPanel" DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,20">
+                    <Button x:Name="ContinueButton" Style="{StaticResource Main}" Content="Continue building" Margin="0,0,10,0" Click="Continue_Click" />
+                    <Button x:Name="DiscardPausedButton" Content="Throw it away" Click="Discard_Click" />
+                </StackPanel>
+
+                <StackPanel x:Name="TryPanel" DockPanel.Dock="Top" Margin="0,0,0,20">
+                    <TextBlock x:Name="Proof" TextWrapping="Wrap" Margin="0,0,0,12" />
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="TryButton" Style="{StaticResource Main}" Content="Try it" Click="Try_Click" />
+                        <Button x:Name="KeepButton" Content="Keep it" Margin="10,0,0,0" Click="Keep_Click" />
                         <Button x:Name="DiscardButton" Content="Throw it away" Margin="10,0,0,0" Click="Discard_Click" />
                     </StackPanel>
+                </StackPanel>
+
+                <StackPanel x:Name="AppPanel" DockPanel.Dock="Top" Margin="0,0,0,20">
+                    <Button x:Name="OpenButton" Style="{StaticResource Main}" Content="Open my app" HorizontalAlignment="Left" Click="Open_Click" />
+                    <Label Content="_Change something" Target="{Binding ElementName=ChangeText}" Padding="0,18,0,6" />
+                    <DockPanel>
+                        <Button x:Name="ChangeButton" DockPanel.Dock="Right" Content="Make this change" Margin="10,0,0,0" Click="Change_Click" />
+                        <TextBox x:Name="ChangeText" MaxLength="2000" />
+                    </DockPanel>
                 </StackPanel>
 
                 <TextBlock DockPanel.Dock="Top" Text="Saved versions" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8" />

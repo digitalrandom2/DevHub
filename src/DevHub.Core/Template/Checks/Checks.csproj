@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MyApp.Checks</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.IO" />
+    <Using Remove="System.Net.Http" />
+    <ProjectReference Include="../Logic/Logic.csproj" />
+  </ItemGroup>
+</Project>

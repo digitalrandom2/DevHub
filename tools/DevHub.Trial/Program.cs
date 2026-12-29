@@ -1,0 +1,54 @@
+// Asks the real free AI on this PC to build the three trial apps from the spec, and reports the truth.
+// It writes only inside the folder given as the first argument.
+using System.Diagnostics;
+using System.Text;
+using DevHub.Core;
+
+Console.OutputEncoding = Encoding.UTF8;
+if (args is not [var output, ..] || Directory.Exists(output))
+{
+    Console.WriteLine("Usage: dotnet run --project tools/DevHub.Trial -- <new folder> [part of an app name]");
+    return 2;
+}
+
+(string Name, string Idea)[] apps =
+[
+    ("stock-list", "Keep a list of goods in my shop with how many I have. I add goods I buy and take away goods I sell. Show me what is running low."),
+    ("coffee-orders", "កម្មវិធីគិតលុយហាងកាហ្វេ។ ខ្ញុំជ្រើសរើសភេសជ្ជៈ និងចំនួន ហើយកម្មវិធីបង្ហាញតម្លៃសរុប និងប្រាក់អាប់។"),
+    ("daily-sales", "Write down each sale with the date and the amount. Show the total for today and for this month."),
+];
+
+using var ai = new LocalAiEngine();
+var tools = new AppToolchain();
+var builder = new AppBuilder(ai, tools);
+Console.WriteLine($"Model: {await ai.FindModelAsync(default)}");
+Directory.CreateDirectory(output);
+var passed = 0;
+var chosen = apps.Where(a => args.Length < 2 || a.Name.Contains(args[1])).ToList();
+foreach (var (name, idea) in chosen)
+{
+    var watch = Stopwatch.StartNew();
+    var draft = Directory.CreateDirectory(Path.Combine(output, name)).FullName;
+    Console.WriteLine($"\n== {name}");
+    try
+    {
+        var plan = await builder.PlanAsync(idea, null, default);
+        Console.WriteLine($"Plan: {plan.Name} - {plan.Summary}");
+        foreach (var promise in plan.Promises) Console.WriteLine($"  * {promise}");
+        AppBuilder.Prepare(draft, idea, plan);
+        var report = await builder.BuildAsync(draft, new Steps(), default);
+        passed++;
+        Console.WriteLine($"PASSED in {watch.Elapsed:mm\\:ss}, {report.Repairs} repairs, {report.Checks.Count} checks");
+    }
+    catch (DevHubException e)
+    {
+        Console.WriteLine($"FAILED after {watch.Elapsed:mm\\:ss}: {e.Message} {e.NextStep}");
+    }
+}
+Console.WriteLine($"\n{passed} of {chosen.Count} apps passed. Files are in {Path.GetFullPath(output)}");
+return passed == chosen.Count ? 0 : 1;
+
+internal sealed class Steps : IProgress<string>
+{
+    public void Report(string value) => Console.WriteLine($"  {DateTime.Now:HH:mm:ss} {value}");
+}
