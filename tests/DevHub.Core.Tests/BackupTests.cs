@@ -192,6 +192,21 @@ public sealed class BackupTests : IDisposable
     }
 
     [Fact]
+    public async Task A_pull_request_is_opened_once()
+    {
+        var open = false;
+        var github = new FakeGitHub(r => r.RequestUri!.PathAndQuery == "/user" ? (HttpStatusCode.OK, """{"login":"sam"}""")
+            : r.Method == HttpMethod.Post ? (HttpStatusCode.Created, """{"html_url":"https://github.com/sam/shop/pull/7"}""")
+            : (HttpStatusCode.OK, open ? """[{"html_url":"https://github.com/sam/shop/pull/7"}]""" : "[]"));
+        var account = new GitHubAccount(github, SignIn);
+        Assert.EndsWith("/7", await account.ProposeAsync("sam/shop", "devhub/1", "main", "Title", "Text", default));
+        Assert.Equal("""POST /repos/sam/shop/pulls {"title":"Title","head":"devhub/1","base":"main","body":"Text"}""", github.Requests[^1]);
+        open = true;
+        Assert.EndsWith("/7", await account.ProposeAsync("sam/shop", "devhub/1", "main", "Title", "Text", default));
+        Assert.Single(github.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Too_many_requests_are_not_mistaken_for_an_empty_app()
     {
         var github = new FakeGitHub(_ => (HttpStatusCode.TooManyRequests, "{}"));

@@ -25,9 +25,9 @@ The status says what was really tested. **Tested** means an automatic test on Wi
 | Build or change imported projects of other kinds | | Not available. DevHub says so |
 | See existing GitHub apps, without changing them | 0.3 | Tested with prepared answers in place of GitHub. Worked with the owner's real account on 2026-12-29 |
 | Bring in an existing GitHub app and get its newest code | 0.3 | Tested with a made-up repository. The owner brought in a real app on 2026-12-29. Getting newer code of a real app is still open |
-| Test, build and open existing GitHub apps made with .NET | 0.4 | Tested with a small made-up app. **Owner check open** |
+| Test, build and open existing GitHub apps made with .NET | 0.4 | Tested with a small made-up app. The owner built and opened a real app on 2026-12-29. Its test result is still open |
+| Change a GitHub app made with .NET and send it as a pull request | 0.5 | Tested with prepared answers and a folder in place of GitHub. **Owner check open** |
 | Test or build GitHub apps of other kinds | | Not available. DevHub says so |
-| Change or send existing GitHub apps | | Not available. DevHub says so |
 | Claude Code as a reviewer | | Not available. DevHub says so |
 | Installer for DevHub or for finished apps | | Not available. DevHub says so |
 | Automatic backup | | Not available |

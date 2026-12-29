@@ -94,3 +94,22 @@ public static class StockApp
             }
             """);
 }
+
+/// <summary>A change to the made-up shop app of <see cref="FolderRepository"/>, as Codex would write it.</summary>
+public static class ShopChange
+{
+    public const string Good = """
+        EDIT: Shop/Stock.cs
+        <<<<<<< FIND
+        public static int Add(int a, int b) => a + b;
+        =======
+        public static int Add(int a, int b) => checked(a + b);
+        >>>>>>> REPLACE
+        NEW: Shop/Names.cs
+        <<<<<<< FIND
+        =======
+        public static class Names { public const string Title = "ហាង"; }
+        >>>>>>> REPLACE
+        SUMMARY: Very large numbers are refused.
+        """;
+}

@@ -616,6 +616,49 @@ public partial class MainWindow : Window
         }, _ => { });
     }
 
+    private void MakeChange_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project is not { GitHub: not null } project || !Confirm(Texts.Get(
+            "DevHub will send the parts of \"{0}\" that it needs to OpenAI's Codex, and use your ChatGPT plan. OpenAI may train on them unless you turn that off in ChatGPT, under Data controls. Continue?", project.Name))) return;
+        var request = AppChangeText.Text;
+        GitHubResult.Text = "";
+        var progress = Progress();
+        Run(cancel => Services.Changes.MakeAsync(project, request, progress, cancel), _ => AppChangeText.Clear(), longWork: true);
+    }
+
+    private void TryChange_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project is not { } project) return;
+        Run(_ =>
+        {
+            Services.Changes.Try(project);
+            return Task.FromResult(true);
+        }, _ => { });
+    }
+
+    private void SendChange_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project is not { GitHub: { } link } project || !Confirm(Texts.Get(
+            "Send this change of \"{0}\" to GitHub? It goes to a place of its own as a pull request. The branch {1} stays as it is until you merge it.", project.Name, link.Branch))) return;
+        var progress = Progress();
+        string? sent = null;
+        Run(cancel => Services.Changes.SendAsync(project, progress, cancel), url => sent = url, longWork: true, finished: () =>
+        {
+            if (sent is not null) ShowNotice(Texts.Get("The change is on GitHub as a pull request. Click Open page to look at it and merge it. Then click Get the newest code."), sent);
+        });
+    }
+
+    private void DropChange_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project is not { } project || GitHubAppChange.Waiting(project) is not { } change
+            || !Confirm(Texts.Get("Throw this change away? It can't be brought back. Your app stays as it is."))) return;
+        Run(_ =>
+        {
+            Services.Changes.Discard(project);
+            return Task.FromResult(true);
+        }, _ => AppChangeText.Text = change.Request);
+    }
+
     private void OpenGitHub_Click(object sender, RoutedEventArgs e)
     {
         if (_project?.GitHub is { } link) OpenLink($"https://github.com/{link.FullName}");
@@ -651,8 +694,21 @@ public partial class MainWindow : Window
             LastBuild.Text = _built is null ? "" : Texts.Get("Last build: {0}.", _built.At.LocalDateTime.ToString("g", Texts.Culture))
                 + (_built.Version == changes.FirstOrDefault()?.Id ? "" : " " + Texts.Get("The code is newer than this build."));
             GitHubNote.Text = _found is null ? "" : Texts.Get(canTest || canBuild
-                ? "DevHub tests and builds a copy, so your code stays as it is. It can't change the app or send it to GitHub yet."
+                ? "DevHub works on a copy, so your code stays as it is. A change goes to GitHub only when you send it."
                 : "DevHub can't test or build this kind of app yet. It can show it and get its newest code.");
+            var tested = Services.Memory.Evidence(project.Id, 1).FirstOrDefault();
+            if (tested is not null) LastBuild.Text = $"{Texts.Get(tested.Passed ? "Last test: passed, {0}." : "Last test: failed, {0}.", tested.At.LocalDateTime.ToString("g", Texts.Culture))} {LastBuild.Text}".TrimEnd();
+            LastBuild.Visibility = If(LastBuild.Text.Length > 0);
+            var change = GitHubAppChange.Waiting(project);
+            AskChange.Visibility = If(canBuild && change is null && archivedAt is null);
+            ChangeBox.Visibility = If(change is not null && archivedAt is null);
+            ChangeFacts.Text = change is null ? "" : string.Join("\n", new[]
+            {
+                Texts.Get("You asked: {0}", change.Request),
+                change.Summary.Length > 0 ? Texts.Get("What changed: {0}", change.Summary) : "",
+                Texts.Get("Changed files: {0}.", string.Join(", ", change.Files)),
+                change.Tests is { } t ? Texts.Get("Tests passed: {0}. Failed: {1}. Skipped: {2}.", t.Passed, t.Failed, t.Skipped) : Texts.Get("This app has no tests, so try the change carefully."),
+            }.Where(line => line.Length > 0));
             Show(GitHubPanel);
             _tabs.Show(project, changes.Select(v => new VersionRow(v, false)).ToList(), canCheck: false);
             return;

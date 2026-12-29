@@ -6,8 +6,8 @@ namespace DevHub.Core;
 public sealed record GitHubLink(string FullName, string Branch);
 
 /// <summary>
-/// The code of a GitHub app on this PC, in its own repository with its own history. DevHub only ever gets newer code.
-/// It never sends anything, and never replaces changes that are only on this PC.
+/// The code of a GitHub app on this PC, in its own repository with its own history. DevHub gets newer code, and never replaces
+/// changes that are only on this PC. A change the owner agreed to is sent to a new branch, never to an existing one.
 /// </summary>
 public static class GitHubCode
 {
@@ -82,6 +82,62 @@ public static class GitHubCode
         if (!local.IsCurrentRepositoryHead) Commands.Checkout(repo, local);
         if (local.Tip != newest) repo.Reset(ResetMode.Hard, newest); // only moves forward: checked above
         return apart.AheadBy ?? 0;
+    }
+
+    /// <summary>The saved version the app is at. Refuses when files were changed since, because a change must start from a known version.</summary>
+    internal static string CleanVersion(string folder)
+    {
+        if (!Repository.IsValid(folder)) throw new DevHubException("The code of this app is not on this PC yet.", "Click Get the code first.");
+        using var repo = new Repository(folder);
+        return repo.RetrieveStatus(new StatusOptions { IncludeIgnored = false }).IsDirty
+            ? throw new DevHubException("Some files of this app were changed on this PC, and the changes are not on GitHub.", "Save them to GitHub with the tool you made them with, then try again.")
+            : repo.Head.Tip.Sha;
+    }
+
+    /// <summary>
+    /// The only place that sends code to an app's repository. It makes one new commit without touching the files on this PC,
+    /// and sends it to a new branch whose name starts with "devhub/". It never forces, so nothing on GitHub can be replaced.
+    /// </summary>
+    internal static void Send(string folder, string changedCode, AppChange change, string title, BackupPlace place, CancellationToken cancel)
+    {
+        if (!change.Branch.StartsWith("devhub/", StringComparison.Ordinal)) throw new ArgumentException("A change goes to a branch of its own.", nameof(change));
+        try
+        {
+            using var repo = new Repository(folder);
+            var saved = $"refs/{change.Branch}";
+            // After a failed try the same commit is sent again.
+            if (repo.Refs[saved] is null)
+            {
+                var start = repo.Lookup<Commit>(change.Base) ?? throw new DevHubException("The version this change started from is gone.", "Throw the change away and make it again.");
+                var tree = TreeDefinition.From(start.Tree);
+                foreach (var file in change.Files)
+                {
+                    using var content = File.OpenRead(Path.Combine(changedCode, file));
+                    // The name lets Git store line ends the way this repository does.
+                    tree.Add(file, repo.ObjectDatabase.CreateBlob(content, file), start.Tree[file]?.Mode ?? Mode.NonExecutableFile);
+                }
+                var name = place.Name.Split('/')[0];
+                var who = new Signature(name, $"{name}@users.noreply.github.com", DateTimeOffset.Now);
+                repo.Refs.Add(saved, repo.ObjectDatabase.CreateCommit(who, who, $"{title}\n\nMade with DevHub.", repo.ObjectDatabase.CreateTree(tree), [start], false).Id);
+            }
+            repo.Network.Remotes.Update(Origin, r => r.Url = place.Url);
+            string? refused = null;
+            repo.Network.Push(repo.Network.Remotes[Origin], $"{saved}:refs/heads/{change.Branch}", new PushOptions
+            {
+                CredentialsProvider = place.Credentials,
+                OnPushTransferProgress = (_, _, _) => !cancel.IsCancellationRequested,
+                OnPushStatusError = error => refused = error.Message,
+            });
+            if (refused is not null) throw new DevHubException($"GitHub refused the change: {refused}", "The change is still here. Try again later.");
+        }
+        catch (LibGit2SharpException) when (cancel.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancel);
+        }
+        catch (LibGit2SharpException e)
+        {
+            throw new DevHubException($"The change couldn't be sent: {e.Message}", "It is still here. Check your internet connection, then try again.", inner: e);
+        }
     }
 
     private static FetchOptions Options(BackupPlace place, CancellationToken cancel) => new()

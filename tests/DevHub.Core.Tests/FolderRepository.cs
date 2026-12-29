@@ -2,16 +2,17 @@ using LibGit2Sharp;
 
 namespace DevHub.Core.Tests;
 
-/// <summary>A made-up GitHub app in a folder.</summary>
+/// <summary>A made-up GitHub app. The owner works in <see cref="Folder"/>, and a second folder stands for GitHub.</summary>
 public sealed class FolderRepository
 {
     public string Folder { get; }
-    public BackupPlace Place => new(Folder, "sam/shop");
+    public BackupPlace Place => new(Folder + ".git", "sam/shop");
 
     public FolderRepository(string folder)
     {
         Folder = folder;
         Repository.Init(folder);
+        Repository.Init(Place.Url, isBare: true);
         using var repo = new Repository(folder);
         repo.Refs.UpdateTarget("HEAD", "refs/heads/main");
         Commit("App.csproj", "1", "First");
@@ -28,6 +29,8 @@ public sealed class FolderRepository
         Commands.Stage(repo, file);
         var who = new Signature("Sam", "sam@localhost", DateTimeOffset.Now);
         repo.Commit(message, who, who);
+        var github = repo.Network.Remotes["github"] ?? repo.Network.Remotes.Add("github", Place.Url);
+        repo.Network.Push(github, repo.Branches.Where(b => !b.IsRemote).Select(b => $"{b.CanonicalName}:{b.CanonicalName}"));
     }
 
     /// <summary>Adds a real small app with tests: two pass and one is skipped.</summary>

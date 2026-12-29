@@ -44,7 +44,7 @@ public sealed record AppBuild(string Program, string Version, DateTimeOffset At)
 /// Tests and builds the owner's GitHub apps. All work happens on a copy in the project's "build" folder,
 /// so the app's own repository stays exactly as it was.
 /// </summary>
-public class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
+public sealed class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
 {
     public const string FolderName = "build";
     private const string BuildFile = "build.json";
@@ -52,12 +52,33 @@ public class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
     private static string Root(Project project) => Path.Combine(project.Folder, FolderName);
 
     /// <summary>Runs every test project of the app. Failed tests are a result, not an error.</summary>
-    public Task<TestReport> TestAsync(Project project, IProgress<string>? progress, CancellationToken cancel) => RecordAsync(project, "Run the app's own tests", async () =>
+    public Task<TestReport> TestAsync(Project project, IProgress<string>? progress, CancellationToken cancel) => RecordAsync(project, "Run the app's own tests", Agents.DevHub.Name, async () =>
     {
-        var (code, parts) = await PrepareAsync(project, progress, cancel);
+        var (_, parts) = await PrepareAsync(project, Root(project), progress, cancel);
         if (parts.Tests.Count == 0) throw new DevHubException("This app has no tests that DevHub can run.", "DevHub can run the tests of .NET apps.");
         progress?.Report("Running the app's own tests");
-        var results = Path.Combine(Root(project), "results");
+        var report = await RunTestsAsync(project, Root(project), parts, cancel);
+        memory.AddEvidence(project.Id, "The app's own tests", report.Failed == 0, string.Join('\n', report.Problems));
+        return report;
+    }, report => report.Failed == 0 ? null : $"{report.Failed} tests failed.\n{string.Join('\n', report.Problems)}");
+
+    /// <summary>Builds the app the way it is given to other people. An earlier build is replaced only when this one works.</summary>
+    public Task<AppBuild> BuildAsync(Project project, IProgress<string>? progress, CancellationToken cancel) => RecordAsync(project, "Build the app", Agents.DevHub.Name, async () =>
+    {
+        var (_, parts) = await PrepareAsync(project, Root(project), progress, cancel);
+        if (parts.App is null) throw new DevHubException("DevHub didn't find an app to build here.", "DevHub can build .NET apps for Windows.");
+        progress?.Report("Building the app");
+        var version = GitHubCode.Changes(GitHubCode.FolderOf(project), 1).Select(v => v.Id).FirstOrDefault() ?? "";
+        var build = new AppBuild(await PublishAsync(project, Root(project), parts, "app", cancel), version, DateTimeOffset.UtcNow);
+        SafeFiles.WriteAllTextAtomic(Path.Combine(Root(project), BuildFile), JsonSerializer.Serialize(build));
+        memory.AddArtifact(project.Id, "app", Path.Combine(Root(project), "app", build.Program));
+        return build;
+    });
+
+    /// <summary>Runs the tests of the code in a work folder.</summary>
+    internal async Task<TestReport> RunTestsAsync(Project project, string root, AppParts parts, CancellationToken cancel)
+    {
+        var (code, results) = (Path.Combine(root, "code"), Path.Combine(root, "results"));
         SafeFiles.DeleteFolder(results);
         foreach (var test in parts.Tests)
         {
@@ -66,30 +87,23 @@ public class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
             if (exit != 0 && Results(results).Count() == before) throw Broken("The app's tests couldn't be started.", output, code);
         }
         var report = Read(Results(results));
-        if (report.Passed + report.Failed == 0) throw new DevHubException("No test ran.", "The app's test project has no tests in it, or all of them are skipped.");
-        memory.AddEvidence(project.Id, "The app's own tests", report.Failed == 0, string.Join('\n', report.Problems));
-        return report;
-    }, report => report.Failed == 0 ? null : $"{report.Failed} tests failed.\n{string.Join('\n', report.Problems)}");
+        return report.Passed + report.Failed > 0 ? report
+            : throw new DevHubException("No test ran.", "The app's test project has no tests in it, or all of them are skipped.");
+    }
 
-    /// <summary>Builds the app the way it is given to other people. An earlier build is replaced only when this one works.</summary>
-    public Task<AppBuild> BuildAsync(Project project, IProgress<string>? progress, CancellationToken cancel) => RecordAsync(project, "Build the app", async () =>
+    /// <summary>Builds the code in a work folder. The result replaces an earlier one only when it works. Returns the file that opens it.</summary>
+    internal async Task<string> PublishAsync(Project project, string root, AppParts parts, string name, CancellationToken cancel)
     {
-        var (code, parts) = await PrepareAsync(project, progress, cancel);
-        if (parts.App is null) throw new DevHubException("DevHub didn't find an app to build here.", "DevHub can build .NET apps for Windows.");
-        progress?.Report("Building the app");
-        var (made, app) = (Path.Combine(Root(project), "new"), Path.Combine(Root(project), "app"));
+        var (code, made, app) = (Path.Combine(root, "code"), Path.Combine(root, "new"), Path.Combine(root, name));
         SafeFiles.DeleteFolder(made);
-        var (exit, output) = await RunAsync(project, CommandService.BuildGitHubApp, ["publish", parts.App, .. CommandService.PublishOptions], code, cancel);
+        var (exit, output) = await RunAsync(project, CommandService.BuildGitHubApp, ["publish", parts.App!, .. CommandService.PublishOptions], code, cancel);
         if (exit != 0) throw Broken("The app couldn't be built.", output, code);
-        var version = GitHubCode.Changes(GitHubCode.FolderOf(project), 1).Select(v => v.Id).FirstOrDefault() ?? "";
-        var build = new AppBuild(ProgramIn(made, parts.App), version, DateTimeOffset.UtcNow);
+        var program = ProgramIn(made, parts.App!);
         cancel.ThrowIfCancellationRequested();
         SafeFiles.DeleteFolder(app);
         Directory.Move(made, app);
-        SafeFiles.WriteAllTextAtomic(Path.Combine(Root(project), BuildFile), JsonSerializer.Serialize(build));
-        memory.AddArtifact(project.Id, "app", Path.Combine(app, build.Program));
-        return build;
-    });
+        return program;
+    }
 
     /// <summary>The last build that worked, or null.</summary>
     public static AppBuild? LastBuild(Project project)
@@ -103,10 +117,12 @@ public class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
     }
 
     /// <summary>Opens the last build for the owner. Windows asks first when the app needs administrator rights.</summary>
-    public virtual void Open(Project project)
+    public void Open(Project project) => Start(project, Path.Combine(Root(project), "app"),
+        LastBuild(project)?.Program ?? throw new DevHubException("The app is not built yet.", "Click Build the app first."));
+
+    internal void Start(Project project, string folder, string name)
     {
-        var folder = Path.Combine(Root(project), "app");
-        var program = Path.Combine(folder, LastBuild(project)?.Program ?? throw new DevHubException("The app is not built yet.", "Click Build the app first."));
+        var program = Path.Combine(folder, name);
         tools.Commands.Approve(new(CommandService.OpenApp, program, [], folder, folder, project.Id));
         try { Process.Start(new ProcessStartInfo(program) { UseShellExecute = true, WorkingDirectory = folder })?.Dispose(); }
         catch (System.ComponentModel.Win32Exception e)
@@ -115,13 +131,14 @@ public class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
         }
     }
 
-    private async Task<(string Code, AppParts Parts)> PrepareAsync(Project project, IProgress<string>? progress, CancellationToken cancel)
+    /// <summary>Makes a fresh copy of the code in a work folder.</summary>
+    internal async Task<(string Code, AppParts Parts)> PrepareAsync(Project project, string root, IProgress<string>? progress, CancellationToken cancel)
     {
         var source = GitHubCode.FolderOf(project);
         if (!Directory.Exists(source)) throw new DevHubException("The code of this app is not on this PC yet.", "Click Get the code first.");
         await tools.EnsureReadyAsync(cancel);
         progress?.Report("Copying the code to a work folder");
-        var code = Path.Combine(Root(project), "code");
+        var code = Path.Combine(root, "code");
         SafeFiles.DeleteFolder(code);
         foreach (var file in SafeFiles.ListFiles(source))
         {
@@ -138,10 +155,10 @@ public class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
 
     /// <summary>Shows the work in the project's timeline, with how it really ended.</summary>
     /// <param name="problem">Says what is wrong with a result, or null when it is good.</param>
-    private async Task<T> RecordAsync<T>(Project project, string title, Func<Task<T>> work, Func<T, string?>? problem = null)
+    internal async Task<T> RecordAsync<T>(Project project, string title, string agent, Func<Task<T>> work, Func<T, string?>? problem = null)
     {
         var id = ProjectMemory.NewId();
-        memory.AddTasks(project.Id, [new ProjectTask(id, ProjectMemory.NewId(), title, [], Agents.DevHub.Name, TaskState.Waiting)]);
+        memory.AddTasks(project.Id, [new ProjectTask(id, ProjectMemory.NewId(), title, [], agent, TaskState.Waiting)]);
         memory.SetTask(id, TaskState.Running);
         try
         {
@@ -171,7 +188,7 @@ public class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
 
     private static DevHubException Broken(string message, string output, string code) =>
         new($"{message}\n{string.Join('\n', AppToolchain.Errors(output, code).Split('\n').Take(4).Select(l => Shorten(l, 200)))}",
-            "Your code was not changed. Activity shows the details.");
+            "Your code was not changed. Activity shows the details.", inner: new BuildFailedException(AppToolchain.Errors(output, code)));
 
     private static string ProgramIn(string folder, string project)
     {
