@@ -11,6 +11,21 @@ using DevHub.Core.Tests;
 
 namespace DevHub.App.Tests;
 
+/// <summary>Stands in for the owner's GitHub account.</summary>
+internal sealed class SampleGitHub : IGitHubProjects
+{
+    private static readonly DateTimeOffset Day = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+
+    public Task<IReadOnlyList<GitHubProject>> ListAsync(CancellationToken cancel) => Task.FromResult<IReadOnlyList<GitHubProject>>(
+        [new("sam/shop", "shop", true, false, "main", Day, "C#", "Counts what is in the shop"), new("sam/old", "old", false, true, "main", Day.AddYears(-1), null, null)]);
+
+    public Task<GitHubDetails> DetailsAsync(GitHubProject project, CancellationToken cancel) => Task.FromResult(new GitHubDetails(
+        [new("new-look", Day, "Change the colors"), new("main", Day.AddDays(-9), "First version")], 0, ["C#", "XAML"], "v1.0", Day.AddDays(-8), 1));
+
+    public Task<GitHubBranchState> BranchAsync(GitHubProject project, string branch, CancellationToken cancel) => Task.FromResult(
+        branch == "main" ? new GitHubBranchState(0, 0, null) : new GitHubBranchState(4, 0, new("Build", "failure", Day)));
+}
+
 /// <summary>Clicks through the real window. Runs on Windows only.</summary>
 public sealed class MainWindowTests
 {
@@ -204,7 +219,8 @@ public sealed class MainWindowTests
         var temp = Directory.CreateTempSubdirectory("devhub-ui-").FullName;
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         var home = Path.Combine(temp, "settings");
-        Services Start() => Services.Create(home, Path.Combine(temp, "projects"), new ScriptedAi(), new ScriptedAi(), new FolderAccount(Path.Combine(temp, "github")));
+        Services Start() => Services.Create(home, Path.Combine(temp, "projects"), new ScriptedAi(), new ScriptedAi(),
+            new FolderAccount(Path.Combine(temp, "github")), new SampleGitHub());
         var window = new MainWindow(Start()) { Confirm = _ => true };
         window.Show();
         Settle(window);
@@ -276,6 +292,22 @@ public sealed class MainWindowTests
         Click(window, "FindButton");
         Assert.Contains(lines.Items.Cast<EventRow>(), e => e.Project == "My website");
 
+        // GitHub apps are shown with the newest branch first, and the owner's choice is remembered.
+        Click(window, "GitHubButton");
+        Click(window, "ShowButton");
+        NoProblem(window);
+        Find<ListBox>(window, "Apps").SelectedIndex = 0;
+        Settle(window);
+        NoProblem(window);
+        var branches = Find<ComboBox>(window, "Branches");
+        Assert.Equal("new-look", ((GitHubBranch)branches.SelectedItem).Name);
+        Assert.Contains("✕ Failed", Find<TextBlock>(window, "BranchFacts").Text);
+        Screenshot(window, "17-github");
+        branches.SelectedIndex = 1;
+        Settle(window);
+        Assert.Contains("This is the main branch", Find<TextBlock>(window, "BranchFacts").Text);
+        Assert.Equal("main", window.Services.Memory.GitHubBranch("sam/shop"));
+
         // A command that is turned off is refused, and works again when it is on.
         Click(window, "SettingsButton");
         void Allow(bool allowed)
@@ -312,6 +344,13 @@ public sealed class MainWindowTests
             NoProblem(khmer);
             Screenshot(khmer, $"15-{page}-khmer-dark");
         }
+        Click(khmer, "GitHubButton");
+        Click(khmer, "ShowButton");
+        Find<ListBox>(khmer, "Apps").SelectedIndex = 0;
+        Settle(khmer);
+        NoProblem(khmer);
+        Assert.Equal("main", ((GitHubBranch)Find<ComboBox>(khmer, "Branches").SelectedItem).Name);
+        Screenshot(khmer, "17-github-khmer-dark");
         var projects = Find<ListBox>(khmer, "Projects");
         for (var i = 0; i < projects.Items.Count; i++)
         {

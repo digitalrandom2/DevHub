@@ -2,6 +2,10 @@
 
 Newest first. The version is set in `Directory.Build.props`.
 
+## 0.3.0 (in development)
+
+- **GitHub apps** page: lists the owner's repositories and shows branches, the last change, the last automatic test and the last release. It only looks, and remembers the branch the owner works on.
+
 ## 0.2.0 (in review)
 
 Prompt 01: Foundation and runnable desktop application.

@@ -24,13 +24,13 @@ There are two direct packages in the product: `Microsoft.Data.Sqlite` and `LibGi
 | Execution | `Execution/CommandService.cs`, `Programs.cs`, `ProcessGroup.cs` |
 | Builds and QA | `AppBuilder.cs`, `AppToolchain.cs`, `Template/`, `Sample/` |
 | Release | `ProjectLibrary.ExportZip`, `scripts/build.ps1`. There is no installer yet |
-| Integration | `IBackupAccount` and `GitHubAccount`, `Backup.cs`, `Intake/`, `Setup/` |
+| Integration | `IBackupAccount`, `IGitHubProjects` and `GitHubAccount`, `Backup.cs`, `Intake/`, `Setup/` |
 
 ## Stored shapes and their versions
 
 | What | Where | Version |
 | --- | --- | --- |
-| Database | `%LOCALAPPDATA%\Digital Random\DevHub\devhub.db` | `PRAGMA user_version`, one entry in `Database.Upgrades` for each. Now 2 |
+| Database | `%LOCALAPPDATA%\Digital Random\DevHub\devhub.db` | `PRAGMA user_version`, one entry in `Database.Upgrades` for each. Now 3 |
 | Memory of a project | `memory.json` in the project folder | `FileSchema`. Now 1 |
 | Export | `devhub-export.json` in the ZIP | `ExportSchema`. Now 1 |
 | Build progress | `devhub.json` in an app | Enum numbers. Add new stages at the end |

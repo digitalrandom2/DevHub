@@ -18,6 +18,7 @@
             <Button x:Name="SettingsButton" DockPanel.Dock="Bottom" Content="{l:T Settings}" HorizontalAlignment="Stretch" Margin="0,8,0,0" Click="Settings_Click" />
             <Button x:Name="ActivityButton" DockPanel.Dock="Bottom" Content="{l:T Activity}" HorizontalAlignment="Stretch" Margin="0,8,0,0" Click="Activity_Click" />
             <Button x:Name="AiButton" DockPanel.Dock="Bottom" Content="{l:T 'AI helpers'}" HorizontalAlignment="Stretch" Margin="0,8,0,0" Click="Ai_Click" />
+            <Button x:Name="GitHubButton" DockPanel.Dock="Bottom" Content="{l:T 'GitHub apps'}" HorizontalAlignment="Stretch" Margin="0,8,0,0" Click="GitHub_Click" />
             <Button x:Name="BackupButton" DockPanel.Dock="Bottom" Content="{l:T 'Back up'}" HorizontalAlignment="Stretch" Margin="0,8,0,0" Click="Backup_Click" />
             <Button x:Name="SwitchListButton" DockPanel.Dock="Bottom" HorizontalAlignment="Stretch" Margin="0,8,0,0" Click="SwitchList_Click" />
             <ListBox x:Name="Projects" SelectionChanged="Projects_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled">

@@ -111,6 +111,8 @@ public partial class MainWindow : Window
     private void Activity_Click(object sender, RoutedEventArgs e) => Go(new ActivityPage(this));
     private void Ai_Click(object sender, RoutedEventArgs e) => Go(new AiPage(this));
 
+    private void GitHub_Click(object sender, RoutedEventArgs e) => Go(new GitHubPage(this));
+
     private void LeaveProject()
     {
         CloseTrial();

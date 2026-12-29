@@ -22,7 +22,8 @@ The status says what was really tested. **Tested** means an automatic test on Wi
 | Password store | 0.2 | Tested. Nothing uses it yet, except the PC check |
 | Help file | 0.2 | Tested |
 | Build or change imported projects of other kinds | | Not available. DevHub says so |
-| Manage existing GitHub projects | | Not available |
+| See existing GitHub apps, without changing them | 0.3 | Tested with prepared answers in place of GitHub. **Owner check open** |
+| Bring in, build or change existing GitHub apps | | Not available |
 | Claude Code as a reviewer | | Not available. DevHub says so |
 | Installer for DevHub or for finished apps | | Not available. DevHub says so |
 | Automatic backup | | Not available |
