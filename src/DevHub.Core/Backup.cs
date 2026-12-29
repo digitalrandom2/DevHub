@@ -48,7 +48,7 @@ public sealed class Backup(ProjectLibrary library, Settings settings, IBackupAcc
 
     public async Task<BackupReport> BackUpAsync(IProgress<string>? progress, CancellationToken cancel)
     {
-        progress?.Report("Signing in to GitHub. If your browser opens, sign in there.");
+        progress?.Report("Signing in to GitHub. If a sign-in window opens, follow its steps.");
         var place = (await account.FindAsync(create: true, cancel))!;
         var report = Each(library.All(), p => p.Name, "Backing up", p => ProjectHistory.Open(p.Folder).BackUp(p.Id, place, cancel), place, progress, cancel);
         if (report.Problems.Count == 0) settings.LastBackup = DateTimeOffset.Now;
@@ -58,7 +58,7 @@ public sealed class Backup(ProjectLibrary library, Settings settings, IBackupAcc
     /// <summary>Adds the projects that are in the backup but not on this PC. Projects already here are not touched.</summary>
     public async Task<BackupReport> BringBackAsync(IProgress<string>? progress, CancellationToken cancel)
     {
-        progress?.Report("Signing in to GitHub. If your browser opens, sign in there.");
+        progress?.Report("Signing in to GitHub. If a sign-in window opens, follow its steps.");
         var place = await account.FindAsync(create: false, cancel)
             ?? throw new DevHubException("There is no DevHub backup in this GitHub account.", "Click Back up now on the PC that has your projects, or sign in to the right account.");
         var here = library.All().Select(p => p.Id).ToHashSet();

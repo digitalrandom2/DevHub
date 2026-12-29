@@ -93,12 +93,15 @@ public sealed class BackupTests : IDisposable
     private sealed class FakeGitHub(Func<HttpRequestMessage, (HttpStatusCode, string)> answer) : HttpMessageHandler
     {
         public List<string> Requests { get; } = [];
+        public string? Scopes { get; init; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
         {
             Requests.Add($"{request.Method} {request.RequestUri!.AbsolutePath} {(request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancel))}".Trim());
             var (status, body) = answer(request);
-            return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+            var response = new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+            if (Scopes is not null) response.Headers.Add("X-OAuth-Scopes", Scopes);
+            return response;
         }
     }
 
@@ -124,17 +127,36 @@ public sealed class BackupTests : IDisposable
         Assert.Contains("Nothing was sent", (await Assert.ThrowsAsync<DevHubException>(() => new GitHubAccount(github, SignIn).FindAsync(true, default))).Message);
     }
 
-    [Fact]
-    public async Task An_old_sign_in_is_forgotten_and_asked_for_again()
+    /// <summary>Records what was asked of the sign-in program, and gives the next prepared token each time.</summary>
+    private static async Task<List<string>> SignInWith(FakeGitHub github, params string[] tokens)
     {
         var actions = new List<string>();
-        var github = new FakeGitHub(r => r.Headers.Authorization!.Parameter == "old" ? (HttpStatusCode.Unauthorized, "{}") : (HttpStatusCode.OK, """{"login":"sam","private":true}"""));
-        var account = new GitHubAccount(github, (action, _, _) =>
+        var next = new Queue<string>(tokens);
+        Assert.NotNull(await new GitHubAccount(github, (action, _, _) =>
         {
             actions.Add(action);
-            return Task.FromResult(actions.Count == 1 ? "password=old\n" : "password=new\n");
-        });
-        Assert.NotNull(await account.FindAsync(false, default));
-        Assert.Equal(["fill", "reject", "fill", "approve"], actions);
+            return Task.FromResult(action is "saved" or "fill" && next.Dequeue() is { Length: > 0 } token ? $"password={token}\n" : "");
+        }).FindAsync(false, default));
+        return actions;
     }
+
+    private static FakeGitHub Accepts(string token, string? scopes = null) => new(r =>
+        r.Headers.Authorization!.Parameter == token ? (HttpStatusCode.OK, """{"login":"sam","private":true}""") : (HttpStatusCode.Unauthorized, "{}")) { Scopes = scopes };
+
+    [Fact]
+    public async Task A_sign_in_that_Git_already_has_is_used_without_asking_or_changing_it() =>
+        Assert.Equal(["saved"], await SignInWith(Accepts("mine", "gist, read:org, repo"), "mine"));
+
+    [Fact]
+    public async Task A_missing_or_old_sign_in_is_asked_for()
+    {
+        Assert.Equal(["saved", "fill", "approve"], await SignInWith(Accepts("new"), "", "new"));
+        Assert.Equal(["saved", "fill", "approve"], await SignInWith(Accepts("new"), "old", "new"));
+        Assert.Equal(["saved", "fill", "reject", "fill", "approve"], await SignInWith(Accepts("new"), "old", "old", "new"));
+    }
+
+    [Fact]
+    public async Task A_sign_in_without_private_repositories_is_not_mistaken_for_a_missing_backup() =>
+        Assert.Contains("private repositories", (await Assert.ThrowsAnyAsync<DevHubException>(
+            () => SignInWith(Accepts("weak", "gist"), "weak", "weak", "weak"))).Message);
 }

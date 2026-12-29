@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -7,8 +8,8 @@ using System.Text.Json;
 namespace DevHub.Core;
 
 /// <summary>
-/// The owner's GitHub account, reached through the sign-in that comes with Git for Windows. That program opens the
-/// browser and keeps the sign-in in Windows' own password store. DevHub never writes it to a file.
+/// The owner's GitHub account. Uses the sign-in that Git on this PC already has. If there is none, the program that
+/// comes with Git for Windows asks for it and keeps it in Windows' own password store. DevHub never writes it to a file.
 /// </summary>
 public sealed class GitHubAccount : IBackupAccount
 {
@@ -20,7 +21,7 @@ public sealed class GitHubAccount : IBackupAccount
 
     public GitHubAccount() : this(new HttpClientHandler { AllowAutoRedirect = false }, CredentialAsync) { }
 
-    /// <param name="signIn">Runs one action of Git's credential program ("fill", "approve" or "reject") and returns its answer.</param>
+    /// <param name="signIn">Runs one action of Git's credential program ("saved", "fill", "approve" or "reject") and returns its answer.</param>
     internal GitHubAccount(HttpMessageHandler handler, Func<string, string, CancellationToken, Task<string>> signIn)
     {
         _http = new HttpClient(handler) { BaseAddress = new Uri("https://api.github.com/"), Timeout = TimeSpan.FromSeconds(30) };
@@ -33,22 +34,29 @@ public sealed class GitHubAccount : IBackupAccount
     {
         try
         {
+            // A sign-in that Git on this PC already uses needs no questions. It belongs to the owner's other
+            // programs too, so it is never changed here.
+            if (Value(await _signIn("saved", Host, cancel), "password") is { } saved)
+            {
+                try { return await UseAsync(saved, create, cancel); }
+                catch (RefusedException) { } // It is old, or may not reach private repositories. Ask for a new one.
+            }
+
             for (var attempt = 0; ; attempt++)
             {
-                var credential = await _signIn("fill", "protocol=https\nhost=github.com\n\n", cancel);
+                var credential = await _signIn("fill", Host, cancel);
                 var token = Value(credential, "password")
-                    ?? throw new DevHubException("The GitHub sign-in didn't finish.", "Try again, and sign in when your browser opens.");
-
-                using var user = await SendAsync(HttpMethod.Get, "user", token, null, cancel);
-                if (user.StatusCode == HttpStatusCode.Unauthorized && attempt == 0)
+                    ?? throw new DevHubException("The GitHub sign-in didn't finish.", "Try again, and follow the sign-in window.");
+                try
                 {
-                    // An old sign-in that no longer works. Forget it and ask once more.
-                    await _signIn("reject", credential, cancel);
-                    continue;
+                    var place = await UseAsync(token, create, cancel);
+                    await _signIn("approve", credential, cancel);
+                    return place;
                 }
-                var login = (await ReadAsync(user, cancel)).GetProperty("login").GetString()!;
-                await _signIn("approve", credential, cancel);
-                return await FindRepositoryAsync(login, token, create, cancel);
+                catch (RefusedException) when (attempt == 0)
+                {
+                    await _signIn("reject", credential, cancel);
+                }
             }
         }
         catch (Exception e) when (e is HttpRequestException || (e is OperationCanceledException && !cancel.IsCancellationRequested))
@@ -57,8 +65,24 @@ public sealed class GitHubAccount : IBackupAccount
         }
     }
 
-    private async Task<BackupPlace?> FindRepositoryAsync(string login, string token, bool create, CancellationToken cancel)
+    private const string Host = "protocol=https\nhost=github.com\n\n";
+
+    /// <summary>GitHub did not accept this sign-in for what DevHub needs.</summary>
+    private sealed class RefusedException(string reason) : DevHubException(
+        $"GitHub refused the request ({reason}).", "Check on github.com that your account can create private repositories, then try again.");
+
+    private async Task<BackupPlace?> UseAsync(string token, bool create, CancellationToken cancel)
     {
+        string login;
+        using (var user = await SendAsync(HttpMethod.Get, "user", token, null, cancel))
+        {
+            login = (await ReadAsync(user, cancel)).GetProperty("login").GetString()!;
+            // Without this permission GitHub hides private repositories, and the backup would seem to be missing.
+            if (user.Headers.TryGetValues("X-OAuth-Scopes", out var scopes)
+                && !string.Join(',', scopes).Split(',', StringSplitOptions.TrimEntries).Contains("repo"))
+                throw new RefusedException("the sign-in can't use private repositories");
+        }
+
         JsonElement repository;
         using (var found = await SendAsync(HttpMethod.Get, $"repos/{login}/{RepositoryName}", token, null, cancel))
         {
@@ -102,19 +126,26 @@ public sealed class GitHubAccount : IBackupAccount
     private static async Task<JsonElement> ReadAsync(HttpResponseMessage response, CancellationToken cancel) =>
         response.IsSuccessStatusCode
             ? await response.Content.ReadFromJsonAsync<JsonElement>(cancel)
-            : throw new DevHubException(
-                $"GitHub refused the request ({(int)response.StatusCode}).",
-                "Check on github.com that your account can create private repositories, then try again.");
+            : (int)response.StatusCode >= 500
+                ? throw new DevHubException($"GitHub has a problem right now ({(int)response.StatusCode}).", "Try again later.")
+                : throw new RefusedException($"{(int)response.StatusCode}");
 
     private static string? Value(string credential, string key) =>
         credential.Split('\n').Select(line => line.TrimEnd('\r').Split('=', 2)).FirstOrDefault(p => p.Length == 2 && p[0] == key)?[1];
 
     private static async Task<string> CredentialAsync(string action, string input, CancellationToken cancel)
     {
+        var started = DateTime.Now;
         try
         {
-            var (exit, output) = await Programs.RunAsync(Git, ["-c", "credential.helper=", "-c", "credential.helper=manager", "credential", action],
-                Path.GetTempPath(), SignInLimit, new Dictionary<string, string?> { ["GIT_TERMINAL_PROMPT"] = "0" }, cancel, input, keepChildren: true);
+            var (exit, output) = action == "saved"
+                // Whatever this PC's Git is set up to use, such as GitHub's own command line program.
+                ? await Programs.RunAsync(Git, ["credential", "fill"], Path.GetTempPath(), TimeSpan.FromSeconds(30),
+                    new Dictionary<string, string?> { ["GIT_TERMINAL_PROMPT"] = "0", ["GCM_INTERACTIVE"] = "0", ["GIT_ASKPASS"] = "", ["SSH_ASKPASS"] = "" }, cancel, input)
+                // Signing in with a code. The browser way froze on the owner's PC after GitHub had accepted it.
+                : await Programs.RunAsync(Git, ["-c", "credential.helper=", "-c", "credential.helper=manager", "credential", action],
+                    Path.GetTempPath(), SignInLimit, new Dictionary<string, string?> { ["GIT_TERMINAL_PROMPT"] = "0", ["GCM_GITHUB_AUTHMODES"] = "device" },
+                    cancel, input, keepChildren: true);
             // Only the parts that Git understands, without any messages the program wrote.
             string[] keys = ["protocol", "host", "username", "password"];
             return exit == 0
@@ -123,12 +154,33 @@ public sealed class GitHubAccount : IBackupAccount
         }
         catch (TimeoutException)
         {
+            EndHelper(started);
             return "";
+        }
+        catch (OperationCanceledException)
+        {
+            EndHelper(started);
+            throw;
         }
         catch (Win32Exception e)
         {
             throw new DevHubException("This PC is missing Git for Windows, which DevHub uses to sign in to GitHub. It is free.",
                 "Click Open page, install Git with its normal choices, then try again.", inner: e, link: "https://git-scm.com/download/win");
+        }
+    }
+
+    /// <summary>
+    /// Ends the sign-in helper that DevHub started. Ending everything below it could also close the owner's browser.
+    /// </summary>
+    private static void EndHelper(DateTime started)
+    {
+        foreach (var helper in Process.GetProcessesByName("git-credential-manager"))
+        {
+            using (helper)
+            {
+                try { if (helper.StartTime >= started) helper.Kill(); }
+                catch (Exception e) when (e is Win32Exception or InvalidOperationException) { } // It has ended, or isn't the owner's.
+            }
         }
     }
 
