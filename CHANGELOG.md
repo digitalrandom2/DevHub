@@ -2,7 +2,14 @@
 
 Newest first. The version is set in `Directory.Build.props`.
 
-## 0.8.0 (in review)
+## 0.8.1 (in review)
+
+- **Magnitude helps Claude only when the owner turns it on**, on the AI helpers page. It is off after this update. In the first real try, Claude gave Magnitude two of three jobs, although the owner doesn't trust it.
+- **While DevHub builds, each step names the AI that does it**, such as "Codex: Building the window".
+- **Check the AIs now** is at the top of the AI helpers page. Its results stay, with their time, until DevHub is closed.
+- A choice of AI is also saved when it is made without the mouse, such as with a screen reader.
+
+## 0.8.0
 
 - **Who does the work?** The owner chooses Claude, Codex or Magnitude, next to each description and on the AI helpers page. DevHub starts with Magnitude, as before, and remembers the choice.
 - **Claude can lead.** It plans, decides which AI writes the checks, the logic and the window, reviews what the others made, and takes over a job that a helper can't finish. The plan shows who does what. Codex helps only when the owner turned that on.

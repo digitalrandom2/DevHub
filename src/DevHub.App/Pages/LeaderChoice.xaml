@@ -5,9 +5,9 @@
     <StackPanel>
         <WrapPanel>
             <TextBlock Text="{l:T 'Who does the work?'}" VerticalAlignment="Center" Margin="0,0,14,0" />
-            <RadioButton x:Name="ClaudeLeads" Content="Claude" Margin="0,0,14,0" Click="Choose_Click" />
-            <RadioButton x:Name="CodexLeads" Content="Codex" Margin="0,0,14,0" Click="Choose_Click" />
-            <RadioButton x:Name="MagnitudeLeads" Content="Magnitude" Click="Choose_Click" />
+            <RadioButton x:Name="ClaudeLeads" Content="Claude" Margin="0,0,14,0" Checked="Leader_Checked" />
+            <RadioButton x:Name="CodexLeads" Content="Codex" Margin="0,0,14,0" Checked="Leader_Checked" />
+            <RadioButton x:Name="MagnitudeLeads" Content="Magnitude" Checked="Leader_Checked" />
         </WrapPanel>
         <TextBlock x:Name="About" TextWrapping="Wrap" FontSize="13" Opacity="0.8" Margin="0,4,0,0" />
     </StackPanel>

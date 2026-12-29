@@ -74,7 +74,7 @@ public sealed partial class AppBuilder(AiTeam team, AppToolchain tools)
             throw new DevHubException("DevHub needs a description of 5 to 4,000 letters.", "Write one or two sentences about what the app should do.");
 
         await tools.EnsureReadyAsync(cancel);
-        progress?.Report("Thinking about your idea. The first time can take a few minutes while the AI loads.");
+        progress?.Report($"{Team.Leader.Agent.Name}: Thinking about your idea. The first time can take a few minutes while the AI loads.");
         var problem = "";
         var instructions = Team.Helpers.Count == 0 ? Prompts.Plan
             : Prompts.Plan + Prompts.Lead + string.Concat(Team.Helpers.Select(h => $"\n- {h.Agent.Id}: {h.Agent.Strengths}"));
@@ -161,15 +161,16 @@ public sealed partial class AppBuilder(AiTeam team, AppToolchain tools)
         Record?.Begin(state, Team, reviewer, finished);
         Task<T> Step<T>(string key, Func<Task<T>> work) => Record is null ? work() : Record.StepAsync(key, work);
         // One job of the plan. The leader does it when the helper that got it can't.
-        Task<int> Job(string key, string name, string instructions, string[] writable, string[] readable, Func<Task<string?>> test) => Step(key, async () =>
+        Task<int> Job(string key, string title, string name, string instructions, string[] writable, string[] readable, Func<Task<string?>> test) => Step(key, async () =>
         {
             var worker = Team.For(key, state.Plan);
-            try { return await WorkAsync(worker.Engine, name, draft, instructions, Describe(state), writable, readable, test, progress, cancel); }
+            progress?.Report($"{worker.Agent.Name}: {title}");
+            try { return await WorkAsync(worker, name, draft, instructions, Describe(state), writable, readable, test, progress, cancel); }
             catch (DevHubException e) when (worker != Team.Leader)
             {
                 progress?.Report($"{Team.Leader.Agent.Name} is taking over this step");
                 Record?.TakeOver(key, worker.Agent.Name, Team.Leader.Agent.Name, e.Message);
-                return 1 + await WorkAsync(Team.Leader.Engine, name, draft, instructions, Describe(state), writable, readable, test, progress, cancel);
+                return 1 + await WorkAsync(Team.Leader, name, draft, instructions, Describe(state), writable, readable, test, progress, cancel);
             }
         });
         var repairs = 0;
@@ -177,8 +178,7 @@ public sealed partial class AppBuilder(AiTeam team, AppToolchain tools)
 
         if (state.Stage == BuildStage.Planned)
         {
-            progress?.Report("Writing the checks your app must pass");
-            repairs += await Job(BuildRecord.Checks, "writing checks", Prompts.Checks, [Logic, Checks], [], async () =>
+            repairs += await Job(BuildRecord.Checks, "Writing the checks your app must pass", "writing checks", Prompts.Checks, [Logic, Checks], [], async () =>
             {
                 var (build, checks) = await tools.CheckAsync(draft, cancel);
                 if (!build.Passed) return build.Problems;
@@ -194,10 +194,9 @@ public sealed partial class AppBuilder(AiTeam team, AppToolchain tools)
 
         if (state.Stage == BuildStage.ChecksLocked)
         {
-            progress?.Report(state.Change is null ? "Building how your app works" : "Changing how your app works");
             try
             {
-                repairs += await Job(BuildRecord.Logic, "writing logic", Prompts.Logic, [Logic], [Checks], async () =>
+                repairs += await Job(BuildRecord.Logic, state.Change is null ? "Building how your app works" : "Changing how your app works", "writing logic", Prompts.Logic, [Logic], [Checks], async () =>
                 {
                     var (build, checks) = await tools.CheckAsync(draft, cancel);
                     results = checks;
@@ -218,8 +217,7 @@ public sealed partial class AppBuilder(AiTeam team, AppToolchain tools)
 
         if (state.Stage == BuildStage.LogicPasses)
         {
-            progress?.Report(state.Change is null ? "Building the window" : "Changing the window");
-            repairs += await Job(BuildRecord.Window, "building the window", Prompts.Window, [WindowLayout, WindowCode], [Logic], async () =>
+            repairs += await Job(BuildRecord.Window, state.Change is null ? "Building the window" : "Changing the window", "building the window", Prompts.Window, [WindowLayout, WindowCode], [Logic], async () =>
             {
                 var build = await tools.BuildAppAsync(draft, cancel);
                 if (!build.Passed) return build.Problems;
@@ -292,7 +290,7 @@ public sealed partial class AppBuilder(AiTeam team, AppToolchain tools)
         {
             RestoreTemplate(copy);
             foreach (var file in files.Append(Checks)) SafeFiles.WriteAllTextAtomic(Path.Combine(copy, file), File.ReadAllText(Path.Combine(draft, file)));
-            await WorkAsync(reviewer.Engine, "fixing", copy, Prompts.Fix, $"{Describe(state)}\n\nA reviewer found these faults. Fix them, and change nothing else:{list}", files, [Checks], async () =>
+            await WorkAsync(reviewer, "fixing", copy, Prompts.Fix, $"{Describe(state)}\n\nA reviewer found these faults. Fix them, and change nothing else:{list}", files, [Checks], async () =>
             {
                 var (build, checks) = await tools.CheckAsync(copy, cancel);
                 if (!build.Passed) return build.Problems;
@@ -325,7 +323,7 @@ public sealed partial class AppBuilder(AiTeam team, AppToolchain tools)
     /// Returns how many repairs were needed.
     /// </summary>
     private async Task<int> WorkAsync(
-        IAiEngine engine, string job, string draft, string instructions, string task, string[] writable, string[] readable,
+        Worker worker, string job, string draft, string instructions, string task, string[] writable, string[] readable,
         Func<Task<string?>> test, IProgress<string>? progress, CancellationToken cancel)
     {
         string? problem = null;
@@ -333,7 +331,7 @@ public sealed partial class AppBuilder(AiTeam team, AppToolchain tools)
         var watch = Stopwatch.StartNew();
         for (var repair = 0; repair <= MaxRepairs; repair++)
         {
-            if (repair > 0) progress?.Report($"Fixing a problem (try {repair} of {MaxRepairs})");
+            if (repair > 0) progress?.Report($"{worker.Agent.Name}: Fixing a problem (try {repair} of {MaxRepairs})");
             var request = new StringBuilder(task);
             foreach (var path in readable.Concat(writable))
             {
@@ -346,7 +344,7 @@ public sealed partial class AppBuilder(AiTeam team, AppToolchain tools)
             string answer;
             try
             {
-                answer = await engine.AskAsync(instructions + Prompts.Format, request.ToString(), null, cancel);
+                answer = await worker.Engine.AskAsync(instructions + Prompts.Format, request.ToString(), null, cancel);
             }
             catch (AnswerTooLongException e)
             {

@@ -28,6 +28,13 @@ public static partial class Texts
         }
         return values.Length == 0 ? text : string.Format(Culture, text, values);
     }
+
+    /// <summary>A step of the work. It can start with the AI that does it, such as "Codex: Building the window".</summary>
+    public static string Step(string step)
+    {
+        var end = step.IndexOf(": ", StringComparison.Ordinal);
+        return end > 0 && step[..end] is "Claude" or "Codex" or "Magnitude" ? $"{step[..end]}: {Get(step[(end + 2)..])}" : Get(step);
+    }
 }
 
 /// <summary>Shows a text in the owner's language: Text="{l:T Home}".</summary>

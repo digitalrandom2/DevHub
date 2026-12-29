@@ -52,6 +52,9 @@ public partial class MainWindow : Window
     /// <summary>The window that took this one's place after the language changed.</summary>
     public MainWindow? Next { get; private set; }
 
+    /// <summary>What the last check of the AIs found, and when, so that it is still there after visiting another page.</summary>
+    internal (DateTime At, SystemFact Magnitude, SystemFact Codex, SystemFact Claude)? AisChecked { get; set; }
+
     /// <summary>True while DevHub is doing something.</summary>
     public bool IsWorking => _work is not null;
 
@@ -99,7 +102,7 @@ public partial class MainWindow : Window
     /// <summary>Opens the window again in the new language, on the same page.</summary>
     internal void Reopen()
     {
-        Next = new MainWindow(Services) { Confirm = Confirm, PickFolder = PickFolder, PickZip = PickZip, PickSave = PickSave, Left = Left, Top = Top, WindowStartupLocation = WindowStartupLocation.Manual };
+        Next = new MainWindow(Services) { AisChecked = AisChecked, Confirm = Confirm, PickFolder = PickFolder, PickZip = PickZip, PickSave = PickSave, Left = Left, Top = Top, WindowStartupLocation = WindowStartupLocation.Manual };
         if (Services.Settings.SetupDone) Next.Go(new SettingsPage(Next, firstStart: false));
         Next.Show();
         Dispatcher.BeginInvoke(Close);
@@ -488,7 +491,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Adds each step to the list as it starts. Call it on the screen's thread, outside <see cref="Run"/>.</summary>
-    private Progress<string> Progress() => new(step => Steps.Items.Add(new TextBlock { Text = Texts.Get(step), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) }));
+    private Progress<string> Progress() => new(step => Steps.Items.Add(new TextBlock { Text = Texts.Step(step), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) }));
 
     /// <summary>Runs work off the screen's thread, so the window never freezes, and explains any problem.</summary>
     internal async void Run<T>(Func<CancellationToken, Task<T>> work, Action<T> done, bool longWork = false, Action? finished = null)

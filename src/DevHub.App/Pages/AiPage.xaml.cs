@@ -8,42 +8,63 @@ namespace DevHub.App.Pages;
 public partial class AiPage : UserControl
 {
     private readonly MainWindow _shell;
+    private bool _showing;
 
     public AiPage(MainWindow shell)
     {
         InitializeComponent();
         _shell = shell;
-        CodexChoice.IsChecked = shell.Services.Settings.UseCodex;
-        MagnitudeState.Text = CodexState.Text = ClaudeState.Text = Texts.Get("Not checked yet.");
+        ShowChoices();
+        ShowStates();
     }
 
-    private void CodexChoice_Click(object sender, RoutedEventArgs e)
+    private void ShowChoices()
     {
-        var on = CodexChoice.IsChecked == true;
-        var settings = _shell.Services.Settings;
-        CodexChoice.IsChecked = settings.UseCodex; // until it is known to work
+        _showing = true;
+        CodexChoice.IsChecked = _shell.Services.Settings.UseCodex;
+        MagnitudeChoice.IsChecked = _shell.Services.Settings.UseMagnitude;
+        _showing = false;
+    }
+
+    private void ShowStates()
+    {
+        var found = _shell.AisChecked;
+        MagnitudeState.Text = Line(found?.Magnitude);
+        CodexState.Text = Line(found?.Codex);
+        ClaudeState.Text = Line(found?.Claude);
+        CheckedAt.Text = found is { } f ? Texts.Get("Checked at {0}.", f.At.ToString("t", Texts.Culture)) : "";
+    }
+
+    /// <remarks>Not the Click event: a screen reader changes the box without a click.</remarks>
+    private void Help_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_showing) return;
+        var on = ((CheckBox)sender).IsChecked == true;
+        var codex = sender == CodexChoice;
+        ShowChoices(); // until it is known to work
+        var services = _shell.Services;
         _shell.Run(async cancel =>
         {
-            if (on) await _shell.Services.Codex.EnsureReadyAsync(cancel);
-            settings.UseCodex = on;
-            _shell.Services.Memory.Log(EventLevel.Info, "AI", $"Help from Codex was turned {(on ? "on" : "off")}");
-            return on;
-        }, saved => CodexChoice.IsChecked = saved);
+            if (codex && on) await services.Codex.EnsureReadyAsync(cancel);
+            if (codex) services.Settings.UseCodex = on;
+            else services.Settings.UseMagnitude = on;
+            services.Memory.Log(EventLevel.Info, "AI", $"Help from {(codex ? "Codex" : "Magnitude")} was turned {(on ? "on" : "off")}");
+            return true;
+        }, _ => { }, finished: ShowChoices);
     }
 
     private void Check_Click(object sender, RoutedEventArgs e)
     {
         MagnitudeState.Text = CodexState.Text = ClaudeState.Text = Texts.Get("Checking");
-        _shell.Run(async cancel => (await _shell.Services.Check.MagnitudeAsync(cancel), await _shell.Services.Check.CodexAsync(cancel), await _shell.Services.Check.ClaudeAsync(cancel)), found =>
-        {
-            MagnitudeState.Text = Line(found.Item1);
-            CodexState.Text = Line(found.Item2);
-            ClaudeState.Text = Line(found.Item3);
-        });
+        CheckedAt.Text = "";
+        var check = _shell.Services.Check;
+        _shell.Run(async cancel => (DateTime.Now, await check.MagnitudeAsync(cancel), await check.CodexAsync(cancel), await check.ClaudeAsync(cancel)),
+            found => _shell.AisChecked = found, finished: ShowStates);
     }
 
-    private static string Line(SystemFact fact)
+    private static string Line(SystemFact? fact)
     {
+        if (fact is null) return Texts.Get("Not checked yet.");
         var row = new FactRow(fact);
         return $"{row.State}. {row.Details}";
     }

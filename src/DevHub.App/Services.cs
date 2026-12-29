@@ -24,7 +24,7 @@ public sealed record Services(
                 var helpers = new List<Worker>();
                 // Code goes to OpenAI only when the owner agreed to that.
                 if (Settings.UseCodex && (await Check.CodexAsync(cancel)).State == FactState.Good) helpers.Add(new(Agents.Codex, Codex));
-                if ((await Check.MagnitudeAsync(cancel)).State == FactState.Good) helpers.Add(new(Agents.Magnitude, Ai));
+                if (Settings.UseMagnitude && (await Check.MagnitudeAsync(cancel)).State == FactState.Good) helpers.Add(new(Agents.Magnitude, Ai));
                 return new AiTeam(new(Agents.Claude, Claude), helpers);
             case Leader.Codex:
                 await Codex.EnsureReadyAsync(cancel);
