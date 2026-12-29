@@ -303,6 +303,9 @@ public sealed class MainWindowTests
         Assert.False(window.IsVisible);
         Assert.Equal("ការកំណត់", Find<TextBlock>(khmer, "PageTitle").Text);
         Screenshot(khmer, "14-settings-khmer-dark");
+        // The smallest window, where text is most likely to be cut off.
+        (khmer.Width, khmer.Height) = (khmer.MinWidth, khmer.MinHeight);
+        Settle(khmer);
         foreach (var page in new[] { "AiButton", "ActivityButton", "BackupButton", "HomeButton" })
         {
             Click(khmer, page);
@@ -314,10 +317,12 @@ public sealed class MainWindowTests
         {
             projects.SelectedIndex = i;
             Settle(khmer);
-            foreach (var tab in new[] { "FeaturesTab", "StepsTab", "ShareTab", "VersionsTab" }) Tab(khmer, tab);
+            foreach (var tab in new[] { "FeaturesTab", "StepsTab", "ShareTab", "VersionsTab" })
+            {
+                Tab(khmer, tab);
+                Screenshot(khmer, $"16-{i}-{tab}-khmer-dark");
+            }
         }
-        Tab(khmer, "StepsTab");
-        Screenshot(khmer, "16-project-khmer-dark");
         Assert.Empty(Texts.Missing);
         khmer.Close();
 
@@ -415,11 +420,67 @@ public sealed class MainWindowTests
         }
     }
 
+    /// <summary>
+    /// Checks what a person would see: no button or line of text is cut off at the side, and every text stands out from what is behind it.
+    /// </summary>
+    private static void CheckLook(MainWindow window, string name, RenderTargetBitmap image)
+    {
+        var content = (FrameworkElement)window.Content;
+        var stride = image.PixelWidth * 4;
+        var pixels = new byte[stride * image.PixelHeight];
+        image.CopyPixels(pixels, stride, 0);
+        var problems = new List<string>();
+        foreach (var text in Descendants(content).OfType<TextBlock>().Where(t => t.IsVisible && t.Text.Length > 0 && t.ActualWidth > 0))
+        {
+            var shown = $"\"{(text.Text.Length > 40 ? text.Text[..40] : text.Text)}\"";
+            var box = text.TransformToAncestor(content).TransformBounds(new Rect(text.RenderSize));
+            if (box.Right > content.ActualWidth + 1 || box.Left < -1) problems.Add($"{shown} is outside the window");
+            // A button must show its whole label. Long names in lists may end in dots.
+            if (text.TextTrimming == TextTrimming.None && text.TextWrapping == TextWrapping.NoWrap)
+            {
+                var needed = new FormattedText(text.Text, System.Globalization.CultureInfo.CurrentUICulture, text.FlowDirection,
+                    new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch), text.FontSize, Brushes.Black, 1).Width;
+                if (needed > text.ActualWidth + 2) problems.Add($"{shown} is cut off: it needs {needed:0} and has {text.ActualWidth:0}");
+            }
+
+            // Find the color behind the text, which is the most common one, and the color furthest from it, which is the text.
+            var (left, top) = ((int)((box.Left + content.Margin.Left) * 2), (int)((box.Top + content.Margin.Top) * 2));
+            var (right, bottom) = (Math.Min(left + (int)(box.Width * 2), image.PixelWidth), Math.Min(top + (int)(box.Height * 2), image.PixelHeight));
+            if (!text.IsEnabled || left < 0 || top < 0 || right <= left || bottom <= top || IsScrolledAway(text, content)) continue;
+            var colors = new Dictionary<int, int>();
+            for (var y = top; y < bottom; y++)
+                for (var x = left; x < right; x++)
+                {
+                    var i = y * stride + x * 4;
+                    var color = pixels[i] | pixels[i + 1] << 8 | pixels[i + 2] << 16;
+                    colors[color] = colors.GetValueOrDefault(color) + 1;
+                }
+            var behind = Brightness(colors.MaxBy(c => c.Value).Key);
+            var contrast = colors.Keys.Max(c => (Math.Max(Brightness(c), behind) + 0.05) / (Math.Min(Brightness(c), behind) + 0.05));
+            if (contrast < 4.5) problems.Add($"{shown} is hard to read: contrast {contrast:0.0}");
+        }
+        Assert.True(problems.Count == 0, $"{name}:\n{string.Join('\n', problems.Distinct())}");
+    }
+
+    private static bool IsScrolledAway(FrameworkElement element, FrameworkElement content)
+    {
+        for (DependencyObject? parent = element; parent is not null && parent != content; parent = VisualTreeHelper.GetParent(parent))
+        {
+            if (parent is not ScrollContentPresenter area) continue;
+            var box = element.TransformToAncestor(area).TransformBounds(new Rect(element.RenderSize));
+            if (box.Top < 0 || box.Left < 0 || box.Bottom > area.ActualHeight || box.Right > area.ActualWidth) return true;
+        }
+        return false;
+    }
+
+    private static double Brightness(int color)
+    {
+        static double Part(int value) => value / 255.0 is var c && c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        return 0.2126 * Part(color >> 16 & 255) + 0.7152 * Part(color >> 8 & 255) + 0.0722 * Part(color & 255);
+    }
+
     private static void Screenshot(MainWindow window, string name)
     {
-        var folder = Environment.GetEnvironmentVariable("DEVHUB_SCREENSHOTS");
-        if (string.IsNullOrEmpty(folder)) return;
-        Directory.CreateDirectory(folder);
         var content = (FrameworkElement)window.Content;
         var width = content.ActualWidth + content.Margin.Left + content.Margin.Right;
         var height = content.ActualHeight + content.Margin.Top + content.Margin.Bottom;
@@ -432,6 +493,13 @@ public sealed class MainWindowTests
         }
         var image = new RenderTargetBitmap((int)width * 2, (int)height * 2, 192, 192, PixelFormats.Pbgra32);
         image.Render(visual);
+        if (Environment.GetEnvironmentVariable("DEVHUB_SCREENSHOTS") is { Length: > 0 } folder) Save(image, folder, name);
+        CheckLook(window, name, image);
+    }
+
+    private static void Save(RenderTargetBitmap image, string folder, string name)
+    {
+        Directory.CreateDirectory(folder);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(image));
         using var file = File.Create(Path.Combine(folder, name + ".png"));

@@ -35,7 +35,7 @@ Connect the owner's existing GitHub apps as real projects, one app first:
 3. Give each kind of app its own build and test commands in `CommandService`. They don't follow DevHub's `App`, `Logic` and `Checks` template.
 4. Change code only on a separate branch and pull request. Don't let the small local AI change large apps.
 
-After that: Claude Code as a second reviewer, automatic backup, an installer, and a small phone page to send ideas, follow progress, and approve or stop work. All work keeps running on the Windows PC. The build steps and their record already live in `DevHub.Core`. The questions asked before a real project changes are still in `MainWindow` (`MayChange`, `MayRun`), and must move to the core before a phone can answer them.
+After that: Claude Code as a second reviewer, automatic backup, an installer, and a small phone page to send ideas, follow progress, and approve or stop work. All work keeps running on the Windows PC. The owner agreed to this shape: the page is only a front end. The suggested design is that the PC connects outward to a private relay, so nothing on the PC is opened to the internet, and that the phone can only send a fixed set of requests. The build steps and their record already live in `DevHub.Core`. The questions asked before a real project changes are still in `MainWindow` (`MayChange`, `MayRun`), and must move to the core before a phone can answer them.
 
 ## Working on it
 
