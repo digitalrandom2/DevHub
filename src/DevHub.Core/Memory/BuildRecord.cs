@@ -26,7 +26,7 @@ public sealed class BuildRecord(ProjectMemory memory, string projectId)
         memory.AddTasks(projectId, steps.Select(s => new ProjectTask(
             _ids[s.Key], run, s.Title, s.Needs.Select(n => _ids[n]).ToList(), s.Agent,
             finished.Contains(s.Key) || (s.Key == Review && !reviewed) ? TaskState.Skipped : TaskState.Waiting,
-            Problem: finished.Contains(s.Key) ? "Finished in an earlier try." : s.Key == Review && !reviewed ? "Codex is turned off." : null)).ToList());
+            Problem: finished.Contains(s.Key) ? "Already finished." : s.Key == Review && !reviewed ? "Not needed, or Codex is turned off." : null)).ToList());
         memory.Log(EventLevel.Info, "Build", state.Change is null ? $"Started building {state.Plan.Name}" : $"Started a change: {state.Change}", projectId);
     }
 

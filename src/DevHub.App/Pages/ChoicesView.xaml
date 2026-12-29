@@ -1,0 +1,29 @@
+<UserControl x:Class="DevHub.App.Pages.ChoicesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:DevHub.App">
+    <StackPanel>
+        <TextBlock Text="{l:T Language}" FontWeight="SemiBold" />
+        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+            <RadioButton x:Name="EnglishChoice" GroupName="Language" Content="English" Margin="0,0,20,0" Click="Language_Click" />
+            <RadioButton x:Name="KhmerChoice" GroupName="Language" Content="ខ្មែរ" Click="Language_Click" />
+        </StackPanel>
+        <TextBlock Text="{l:T 'Some explanations and all activity records are still in English.'}" FontSize="13" TextWrapping="Wrap"
+                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+
+        <TextBlock Text="{l:T Colors}" FontWeight="SemiBold" Margin="0,18,0,0" />
+        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+            <RadioButton x:Name="SystemLook" GroupName="Look" Content="{l:T 'Same as Windows'}" Margin="0,0,20,0" Click="Look_Click" />
+            <RadioButton x:Name="LightLook" GroupName="Look" Content="{l:T Light}" Margin="0,0,20,0" Click="Look_Click" />
+            <RadioButton x:Name="DarkLook" GroupName="Look" Content="{l:T Dark}" Click="Look_Click" />
+        </StackPanel>
+
+        <TextBlock Text="{l:T 'Folder for new projects'}" FontWeight="SemiBold" Margin="0,18,0,0" />
+        <DockPanel Margin="0,4,0,0">
+            <Button x:Name="FolderButton" DockPanel.Dock="Right" Content="{l:T 'Choose folder'}" Margin="12,0,0,0" Click="Folder_Click" />
+            <TextBlock x:Name="Folder" VerticalAlignment="Center" TextWrapping="Wrap" />
+        </DockPanel>
+        <TextBlock Text="{l:T 'Projects you already have stay where they are.'}" FontSize="13" TextWrapping="Wrap"
+                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+    </StackPanel>
+</UserControl>

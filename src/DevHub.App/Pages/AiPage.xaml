@@ -1,0 +1,50 @@
+<UserControl x:Class="DevHub.App.Pages.AiPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:DevHub.App">
+    <UserControl.Resources>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="16" />
+            <Setter Property="Margin" Value="0,14,0,0" />
+        </Style>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,16,0">
+            <TextBlock Text="{l:T 'AI helpers'}" FontSize="26" FontWeight="SemiBold" />
+            <TextBlock Text="{l:T 'The AIs only write files that DevHub asks for. They can never run a program or open other files on this PC. DevHub keeps no passwords or AI keys.'}"
+                       TextWrapping="Wrap" Margin="0,8,0,0" />
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Magnitude" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="{l:T 'Plans and builds your apps. Free. Everything stays on this PC.'}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <TextBlock x:Name="MagnitudeState" TextWrapping="Wrap" Margin="0,8,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Codex" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="{l:T 'Finds and fixes mistakes in finished apps, using your ChatGPT plan.'}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <TextBlock x:Name="CodexState" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    <CheckBox x:Name="CodexChoice" Content="{l:T 'Let Codex review my apps'}" Margin="0,8,0,0" Click="CodexChoice_Click" />
+                    <TextBlock Text="{l:T 'It sends the description and code of each app to OpenAI, but not what you type into your apps. OpenAI may train on it unless you turn that off in ChatGPT, under Data controls.'}"
+                               FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Claude Code" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="{l:T 'Not available in DevHub yet. It is planned as a second reviewer.'}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Button x:Name="CheckAisButton" Content="{l:T 'Check the AIs now'}" Margin="0,16,0,8" Click="Check_Click" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

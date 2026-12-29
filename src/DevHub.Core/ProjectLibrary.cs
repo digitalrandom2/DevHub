@@ -157,6 +157,13 @@ public sealed partial class ProjectLibrary
         return project;
     }
 
+    /// <summary>Writes what DevHub remembers into the project folder too, in case the database is lost.</summary>
+    public void Remember(Project project)
+    {
+        try { Memory.SaveTo(project.Id, project.Folder); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
     /// <summary>Copies a project, and what DevHub remembers about it, to a backup.</summary>
     internal void BackUp(Project project, BackupPlace place, CancellationToken cancel)
     {

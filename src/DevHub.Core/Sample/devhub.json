@@ -11,5 +11,6 @@
       "The list is still there after a restart"
     ]
   },
-  "Stage": 4
+  "Stage": 4,
+  "Sample": true
 }

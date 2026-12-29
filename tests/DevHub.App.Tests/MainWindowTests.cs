@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using DevHub.App.Pages;
 using DevHub.Core;
 using DevHub.Core.Tests;
 
@@ -14,17 +15,22 @@ namespace DevHub.App.Tests;
 public sealed class MainWindowTests
 {
     [Fact]
-    public void The_owner_can_describe_build_try_keep_change_and_go_back()
+    public void The_owner_can_describe_build_try_keep_change_and_go_back() => OnScreen(ClickThrough);
+
+    [Fact]
+    public void The_first_start_sample_import_export_and_settings_work_in_both_languages() => OnScreen(Foundation);
+
+    private static void OnScreen(Action test)
     {
         Exception? failure = null;
         var thread = new Thread(() =>
         {
-            try { ClickThrough(); }
+            try { test(); }
             catch (Exception e) { failure = e; }
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromMinutes(4)), "The window stopped responding.");
+        Assert.True(thread.Join(TimeSpan.FromMinutes(6)), "The window stopped responding.");
         if (failure is not null) throw new Xunit.Sdk.XunitException(failure.ToString());
     }
 
@@ -32,7 +38,8 @@ public sealed class MainWindowTests
     {
         var temp = Directory.CreateTempSubdirectory("devhub-ui-").FullName;
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-        ProjectLibrary Library() => new(Path.Combine(temp, "settings"), Path.Combine(temp, "projects"));
+        var home = Path.Combine(temp, "settings");
+        ProjectLibrary Library() => new(home, Path.Combine(temp, "projects"));
 
         var ai = new ScriptedAi(
             StockApp.Plan,
@@ -43,13 +50,17 @@ public sealed class MainWindowTests
             """{"faults": ["The title is unclear"]}""", StockApp.Window(title: "Clear title"),
             """{"faults": []}""");
         var account = new FolderAccount(Path.Combine(temp, "github"));
-        var settings = new Settings(Path.Combine(temp, "settings.json"));
+        var settings = new Settings(Path.Combine(home, "settings.json")) { SetupDone = true, Look = Look.Light };
+        Services Start() => Services.Create(home, Path.Combine(temp, "projects"), ai, codex, account);
 
-        var window = new MainWindow(Library(), ai, new AppToolchain(), codex, settings, account) { Confirm = _ => true };
+        var questions = new List<string>();
+        var window = new MainWindow(Start()) { Confirm = q => { questions.Add(q); return true; } };
         window.Show();
         Settle(window);
 
+        Screenshot(window, "1-home");
         // Codex stays off when it can't be used, and turns on when it can.
+        Click(window, "AiButton");
         var choice = Find<CheckBox>(window, "CodexChoice");
         void Choose() { choice.IsChecked = choice.IsChecked != true; choice.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Settle(window); }
         codex.NotReady = new DevHubException("Codex isn't signed in.", "Sign in.");
@@ -61,9 +72,12 @@ public sealed class MainWindowTests
         NoProblem(window);
         Assert.True(choice.IsChecked);
         Assert.True(settings.UseCodex);
-        Screenshot(window, "1-welcome");
+        Click(window, "CheckAisButton");
+        Assert.StartsWith("✓ Ready", Find<TextBlock>(window, "CodexState").Text);
+        Screenshot(window, "1-ai");
 
         // An empty name is explained instead of crashing.
+        Click(window, "HomeButton");
         Click(window, "CreateButton");
         Assert.Equal(Visibility.Visible, Find<Border>(window, "Notice").Visibility);
         Assert.Contains("Your saved work is safe", Find<TextBlock>(window, "NoticeText").Text);
@@ -82,6 +96,10 @@ public sealed class MainWindowTests
         NoProblem(window);
         Assert.Contains("All 3 checks passed", Find<TextBlock>(window, "Proof").Text);
         Assert.Contains("fixed them:\n- The title is unclear", Find<TextBlock>(window, "Proof").Text);
+        Tab(window, "StepsTab");
+        var steps = Find<ItemsControl>(window, "Steps", inTabs: true).Items.Cast<StepRow>().ToList();
+        Assert.Equal(5, steps.Count);
+        Assert.All(steps, step => Assert.Equal(TaskState.Done, step.Task.State));
         Screenshot(window, "5-ready");
 
         // Trying opens the real app. Keeping closes it first.
@@ -91,13 +109,22 @@ public sealed class MainWindowTests
         NoProblem(window);
         var layout = Path.Combine(project.Folder, "app", "App", "MainWindow.xaml");
         Assert.Contains("Clear title", File.ReadAllText(layout));
+        Tab(window, "FeaturesTab");
+        Assert.All(Find<ItemsControl>(window, "Features").Items.Cast<FeatureRow>(), f => Assert.Equal(FeatureStatus.Accepted, f.Feature.Status));
+        Screenshot(window, "6-features");
+        Tab(window, "VersionsTab");
         Assert.False(Directory.Exists(Path.Combine(project.Folder, "draft")));
 
         Find<TextBox>(window, "ChangeText").Text = "Change the title";
         Screenshot(window, "6-kept");
+        // DevHub asks before it changes a real project, and not before it changes a test.
+        Assert.Empty(questions);
+        Click(window, "RealButton");
+        Assert.Equal("Real", Find<TextBlock>(window, "KindLabel").Text);
         Click(window, "ChangeButton");
         NoProblem(window);
         Click(window, "KeepButton");
+        Assert.Contains("is a real project", Assert.Single(questions));
         NoProblem(window);
         Assert.Contains("New title", File.ReadAllText(layout));
 
@@ -111,10 +138,13 @@ public sealed class MainWindowTests
         window.Close();
 
         // A new window shows the same project and versions.
-        var again = new MainWindow(Library(), ai, new AppToolchain(), codex, settings, account);
+        var again = new MainWindow(Start());
         again.Show();
         Settle(again);
+        Find<ListBox>(again, "Projects").SelectedIndex = 0;
+        Settle(again);
         Assert.Equal(4, Find<ListBox>(again, "Versions").Items.Count);
+        Assert.Equal("Real", Find<TextBlock>(again, "KindLabel").Text);
 
         // An archived project leaves the list, can be looked at but not changed, and comes back as it was.
         Click(again, "ArchiveButton");
@@ -140,20 +170,21 @@ public sealed class MainWindowTests
         Click(again, "BackupButton");
         Click(again, "BackUpNowButton");
         NoProblem(again);
-        Assert.StartsWith("Backed up 1 project.", Find<TextBlock>(again, "BackupResult").Text);
+        Assert.StartsWith("Backed up projects: 1.", Find<TextBlock>(again, "BackupResult").Text);
         Assert.StartsWith("Last full backup", Find<TextBlock>(again, "LastBackup").Text);
         Screenshot(again, "8-backup");
         again.Close();
 
         var newPc = Path.Combine(temp, "new-pc");
-        var moved = new MainWindow(new ProjectLibrary(Path.Combine(newPc, "settings"), Path.Combine(newPc, "projects")), ai, new AppToolchain(),
-            codex, new Settings(Path.Combine(newPc, "settings.json")), account);
+        var movedHome = Path.Combine(newPc, "settings");
+        _ = new Settings(Path.Combine(movedHome, "settings.json")) { SetupDone = true, Look = Look.Light };
+        var moved = new MainWindow(Services.Create(movedHome, Path.Combine(newPc, "projects"), ai, codex, account));
         moved.Show();
         Settle(moved);
         Click(moved, "BackupButton");
         Click(moved, "BringBackButton");
         NoProblem(moved);
-        Assert.StartsWith("Brought back 1 project.", Find<TextBlock>(moved, "BackupResult").Text);
+        Assert.StartsWith("Brought back projects: 1.", Find<TextBlock>(moved, "BackupResult").Text);
         Find<ListBox>(moved, "Projects").SelectedIndex = 0;
         Settle(moved);
         Assert.Equal(project.Name, Find<TextBlock>(moved, "Heading").Text);
@@ -167,10 +198,181 @@ public sealed class MainWindowTests
         moved.Close();
     }
 
+    /// <summary>Everything a new owner meets first, with the real app builder and no AI.</summary>
+    private static void Foundation()
+    {
+        var temp = Directory.CreateTempSubdirectory("devhub-ui-").FullName;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        var home = Path.Combine(temp, "settings");
+        Services Start() => Services.Create(home, Path.Combine(temp, "projects"), new ScriptedAi(), new ScriptedAi(), new FolderAccount(Path.Combine(temp, "github")));
+        var window = new MainWindow(Start()) { Confirm = _ => true };
+        window.Show();
+        Settle(window);
+
+        // The first start checks the real PC.
+        Assert.Equal("Welcome to DevHub", Find<TextBlock>(window, "PageTitle").Text);
+        Click(window, "CheckButton");
+        NoProblem(window);
+        var facts = Find<ItemsControl>(window, "Facts").Items.Cast<FactRow>().ToDictionary(f => f.Fact.Id, f => f.Fact);
+        Assert.Equal(10, facts.Count);
+        foreach (var id in new[] { "windows", "cpu", "memory", "passwords", "sdk", "git" }) Assert.True(facts[id].State == FactState.Good, $"{id}: {facts[id].Found}");
+        Screenshot(window, "10-first-start");
+        var other = Path.Combine(temp, "my apps");
+        window.PickFolder = () => other;
+        Click(window, "FolderButton");
+        NoProblem(window);
+        Assert.Equal(other, Find<TextBlock>(window, "Folder").Text);
+        Click(window, "StartButton");
+        NoProblem(window);
+
+        // The sample goes from nothing to a checked app.
+        Click(window, "SampleButton");
+        NoProblem(window);
+        Assert.StartsWith("The app is written", Find<TextBlock>(window, "Status").Text);
+        Click(window, "ContinueButton");
+        NoProblem(window);
+        Assert.StartsWith("All 4 checks passed, and the window opened.", Find<TextBlock>(window, "Proof").Text);
+        Click(window, "KeepButton");
+        NoProblem(window);
+        Tab(window, "ShareTab");
+        Click(window, "CheckAgainButton");
+        NoProblem(window);
+        Assert.Equal("4 of 4 checks passed.", Find<TextBlock>(window, "CheckResult").Text);
+        var zip = Path.Combine(temp, "sample.zip");
+        window.PickSave = _ => zip;
+        Click(window, "ExportButton");
+        NoProblem(window);
+        Assert.True(File.Exists(zip));
+        Screenshot(window, "11-check-and-save");
+
+        // The ZIP comes back as a second project with the same versions.
+        Click(window, "HomeButton");
+        window.PickZip = () => zip;
+        Click(window, "ImportZipButton");
+        NoProblem(window);
+        Assert.Equal("Sample shopping list (copy)", Find<TextBlock>(window, "Heading").Text);
+        Assert.Equal(2, Find<ListBox>(window, "Versions").Items.Count);
+
+        // A folder made by another tool is kept, and DevHub says what it can't do.
+        var site = Directory.CreateDirectory(Path.Combine(temp, "My website")).FullName;
+        File.WriteAllText(Path.Combine(site, "index.html"), "<p>hello</p>");
+        File.WriteAllText(Path.Combine(site, ".env"), "KEY=1");
+        window.PickFolder = () => site;
+        Click(window, "HomeButton");
+        Click(window, "ImportFolderButton");
+        Assert.Contains(".env", Find<TextBlock>(window, "NoticeText").Text);
+        Assert.Contains("Kind: Website", Find<TextBlock>(window, "ImportedFacts").Text);
+        Assert.True(Find<StackPanel>(window, "ImportedPanel").IsVisible);
+        Screenshot(window, "12-imported");
+
+        // Activity shows what really ran, and search finds projects.
+        Click(window, "ActivityButton");
+        var lines = Find<ListBox>(window, "Lines");
+        Assert.Contains(lines.Items.Cast<EventRow>(), e => e.Text.StartsWith("build: ", StringComparison.Ordinal));
+        lines.SelectedIndex = 0;
+        Settle(window);
+        Screenshot(window, "13-activity");
+        Find<TextBox>(window, "Words").Text = "website";
+        Click(window, "FindButton");
+        Assert.Contains(lines.Items.Cast<EventRow>(), e => e.Project == "My website");
+
+        // A command that is turned off is refused, and works again when it is on.
+        Click(window, "SettingsButton");
+        void Allow(bool allowed)
+        {
+            var box = Descendants(Find<ItemsControl>(window, "Permissions")).OfType<CheckBox>().Single(b => ((PermissionRow)b.DataContext).Command == "build");
+            box.IsChecked = allowed;
+            box.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Settle(window);
+        }
+        Allow(false);
+        Assert.False(window.Services.Commands.Permissions().Single(p => p.Command == "build").Allowed);
+        Allow(true);
+        Assert.True(window.Services.Commands.Permissions().Single(p => p.Command == "build").Allowed);
+        var help = Path.Combine(temp, "help.txt");
+        window.PickSave = _ => help;
+        Click(window, "DiagnosticsButton");
+        NoProblem(window);
+        Assert.Contains("Last events", File.ReadAllText(help));
+
+        // Dark and Khmer, on every page.
+        Choose(window, "DarkLook");
+        Choose(window, "KhmerChoice");
+        var khmer = window.Next!;
+        Settle(khmer);
+        Assert.False(window.IsVisible);
+        Assert.Equal("ការកំណត់", Find<TextBlock>(khmer, "PageTitle").Text);
+        Screenshot(khmer, "14-settings-khmer-dark");
+        foreach (var page in new[] { "AiButton", "ActivityButton", "BackupButton", "HomeButton" })
+        {
+            Click(khmer, page);
+            NoProblem(khmer);
+            Screenshot(khmer, $"15-{page}-khmer-dark");
+        }
+        var projects = Find<ListBox>(khmer, "Projects");
+        for (var i = 0; i < projects.Items.Count; i++)
+        {
+            projects.SelectedIndex = i;
+            Settle(khmer);
+            foreach (var tab in new[] { "FeaturesTab", "StepsTab", "ShareTab", "VersionsTab" }) Tab(khmer, tab);
+        }
+        Tab(khmer, "StepsTab");
+        Screenshot(khmer, "16-project-khmer-dark");
+        Assert.Empty(Texts.Missing);
+        khmer.Close();
+
+        // Everything is still there after a restart.
+        var again = new MainWindow(Start());
+        again.Show();
+        Settle(again);
+        Assert.Equal(3, Find<ListBox>(again, "Projects").Items.Count);
+        Assert.Equal((Look.Dark, Language.Khmer, other), (again.Services.Settings.Look, again.Services.Settings.Language, again.Services.Library.ProjectsFolder));
+        again.Close();
+    }
+
+    [Fact]
+    public void Khmer_texts_keep_the_marks_of_the_English_ones()
+    {
+        foreach (var (english, khmer) in Texts.Khmer)
+        {
+            for (var i = 0; i < 4; i++) Assert.True(english.Contains($"{{{i}}}") == khmer.Contains($"{{{i}}}"), english);
+            Assert.True(!english.StartsWith('_') || khmer.Contains('_'), english);
+        }
+    }
+
+    private static void Choose(MainWindow window, string name)
+    {
+        var choice = Find<RadioButton>(window, name);
+        choice.IsChecked = true;
+        choice.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Settle(window);
+    }
+
+    private static void Tab(MainWindow window, string name)
+    {
+        Find<TabItem>(window, name).IsSelected = true;
+        Settle(window);
+    }
+
     private static void NoProblem(MainWindow window) =>
         Assert.True(Find<Border>(window, "Notice").Visibility == Visibility.Collapsed, Find<TextBlock>(window, "NoticeText").Text);
 
-    private static T Find<T>(MainWindow window, string name) where T : class => (T)window.FindName(name);
+    /// <param name="inTabs">Looks in the project's tabs first, because the window has a list with the same name.</param>
+    private static T Find<T>(MainWindow window, string name, bool inTabs = false) where T : class
+    {
+        var pages = Pages(window).ToList();
+        return (T)((inTabs ? null : window.FindName(name)) ?? pages.Select(p => p.FindName(name)).FirstOrDefault(found => found is not null)
+            ?? throw new Xunit.Sdk.XunitException($"{name} is not on the screen."));
+    }
+
+    private static IEnumerable<UserControl> Pages(DependencyObject parent)
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
+        {
+            if (child is UserControl page) yield return page;
+            foreach (var deeper in Pages(child)) yield return deeper;
+        }
+    }
 
     private static void Click(MainWindow window, string name, Action? meanwhile = null) => Press(window, Find<Button>(window, name), meanwhile);
 
@@ -224,7 +426,7 @@ public sealed class MainWindowTests
         var visual = new DrawingVisual();
         using (var drawing = visual.RenderOpen())
         {
-            drawing.DrawRectangle(window.Background, null, new Rect(0, 0, width, height));
+            drawing.DrawRectangle((Brush)window.FindResource("ApplicationBackgroundBrush"), null, new Rect(0, 0, width, height));
             drawing.DrawRectangle(new VisualBrush(content) { Stretch = Stretch.None }, null,
                 new Rect(content.Margin.Left, content.Margin.Top, content.ActualWidth, content.ActualHeight));
         }

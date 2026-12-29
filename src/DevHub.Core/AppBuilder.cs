@@ -17,7 +17,8 @@ public enum BuildStage { Planned, ChecksLocked, LogicPasses, Finished, WindowWor
 /// <summary>The build's progress, saved in the draft so that it continues after a restart.</summary>
 /// <param name="Change">The latest change the owner asked for, or nothing for a new app.</param>
 /// <param name="Review">What the reviewer found, in words for the owner, or nothing when there was no review.</param>
-public sealed record BuildState(string Idea, AppPlan Plan, BuildStage Stage, string? Change = null, string? Review = null);
+/// <param name="Sample">True for the sample app, which needs no review until the owner changes it.</param>
+public sealed record BuildState(string Idea, AppPlan Plan, BuildStage Stage, string? Change = null, string? Review = null, bool Sample = false);
 
 /// <summary>How well the AI did one kind of job, so that a job it is weak at can be given to another AI.</summary>
 /// <param name="Problems">What was wrong with each answer that was refused.</param>
@@ -153,7 +154,8 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
             BuildStage.WindowWorks => [BuildRecord.Checks, BuildRecord.Logic, BuildRecord.Window],
             _ => [],
         };
-        Record?.Begin(state, Reviewer is not null, finished);
+        var reviewer = state is { Sample: true, Change: null } ? null : Reviewer;
+        Record?.Begin(state, reviewer is not null, finished);
         Task<T> Step<T>(string key, Func<Task<T>> work) => Record is null ? work() : Record.StepAsync(key, work);
         var repairs = 0;
         IReadOnlyList<CheckResult> results = [];
@@ -215,10 +217,11 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
 
         if (state.Stage == BuildStage.WindowWorks)
         {
-            if (Reviewer is not null) state = state with { Review = await Step(BuildRecord.Review, () => ReviewAsync(Reviewer, draft, state, progress, cancel)) };
+            if (reviewer is not null) state = state with { Review = await Step(BuildRecord.Review, () => ReviewAsync(reviewer, draft, state, progress, cancel)) };
 
             // The final word: the locked checks, on the files exactly as they will be kept.
             RestoreTemplate(draft);
+            progress?.Report("Running every check one last time");
             results = await Step(BuildRecord.Proof, () => ProveAsync(draft, state, cancel));
             SaveState(draft, state with { Stage = BuildStage.Finished });
         }

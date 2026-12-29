@@ -22,16 +22,26 @@ public sealed class SystemCheck(IAiEngine ai, IReviewEngine codex, AppToolchain 
         progress?.Report("Looking for the app builder");
         facts.Add(await TryAsync("sdk", "App builder (.NET 10 SDK)", FactState.Missing, "Installed", () => tools.EnsureReadyAsync(cancel), cancel));
         progress?.Report("Looking for Magnitude");
-        facts.Add(await TryAsync("magnitude", "Free AI (Magnitude)", FactState.Missing, "Running, with a model ready", async () =>
-        {
-            if (ai is LocalAiEngine local) await local.FindModelAsync(cancel);
-        }, cancel));
+        facts.Add(await MagnitudeAsync(cancel));
         progress?.Report("Looking for Git");
         facts.Add(await GitAsync(cancel));
         progress?.Report("Looking for Codex");
-        facts.Add(await TryAsync("codex", "Reviewer (Codex)", FactState.Optional, "Signed in with your ChatGPT account", () => codex.EnsureReadyAsync(cancel), cancel));
+        facts.Add(await CodexAsync(cancel));
         return facts;
     }
+
+    public async Task<SystemFact> MagnitudeAsync(CancellationToken cancel)
+    {
+        var model = "a model";
+        var fact = await TryAsync("magnitude", "Free AI (Magnitude)", FactState.Missing, "", async () =>
+        {
+            if (ai is LocalAiEngine local) model = await local.FindModelAsync(cancel, again: true);
+        }, cancel);
+        return fact.State == FactState.Good ? fact with { Found = $"Running, with {model}" } : fact;
+    }
+
+    public Task<SystemFact> CodexAsync(CancellationToken cancel) =>
+        TryAsync("codex", "Reviewer (Codex)", FactState.Optional, "Signed in with your ChatGPT account", () => codex.EnsureReadyAsync(cancel), cancel);
 
     private static async Task<SystemFact> TryAsync(string id, string name, FactState otherwise, string good, Func<Task> check, CancellationToken cancel)
     {
