@@ -143,6 +143,7 @@ public static partial class Texts
         ["Last build: {0}."] = "បង្កើតចុងក្រោយ៖ {0}។",
         ["The code is newer than this build."] = "កូដថ្មីជាងការបង្កើតនេះ។",
         ["DevHub works on a copy, so your code stays as it is. A change goes to GitHub only when you send it."] = "DevHub ធ្វើការលើច្បាប់ចម្លង ដូច្នេះកូដរបស់អ្នកនៅដដែល។ ការកែប្រែទៅ GitHub តែពេលអ្នកផ្ញើវាប៉ុណ្ណោះ។",
+        ["Why tests were skipped: {0}"] = "មូលហេតុដែលតេស្តត្រូវបានរំលង៖ {0}",
         ["Last test: passed, {0}."] = "តេស្តចុងក្រោយ៖ ជោគជ័យ {0}។",
         ["Last test: failed, {0}."] = "តេស្តចុងក្រោយ៖ បរាជ័យ {0}។",
         ["_What should change in this app?"] = "_តើត្រូវកែអ្វីក្នុងកម្មវិធីនេះ?",

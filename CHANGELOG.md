@@ -7,6 +7,7 @@ Newest first. The version is set in `Directory.Build.props`.
 - **Change a GitHub app in your own words.** Codex changes a separate copy. DevHub builds it and runs the app's tests, and sends problems back up to three times. A change may not break or remove a test.
 - **Try the change, send it to GitHub, or throw it away.** Sending makes a new branch and a pull request. DevHub can't write to an existing branch.
 - Codex sees at most the files it chooses, never files that usually hold passwords, and can't change scripts or GitHub's own settings. DevHub asks before anything is sent to OpenAI.
+- A test result says why tests were skipped.
 - The page of a GitHub app keeps the last test result and the last build next to each other.
 
 ## 0.4.0

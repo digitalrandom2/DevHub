@@ -591,7 +591,8 @@ public partial class MainWindow : Window
         var progress = Progress();
         Run(cancel => Services.GitHubApps.TestAsync(project, progress, cancel), report => GitHubResult.Text =
             Texts.Get("Tests passed: {0}. Failed: {1}. Skipped: {2}.", report.Passed, report.Failed, report.Skipped)
-            + string.Concat(report.Problems.Take(3).Select(p => "\n✕ " + p)), longWork: true);
+            + string.Concat(report.Problems.Take(3).Select(p => "\n✕ " + p))
+            + (report.Reasons.Count == 0 ? "" : "\n" + Texts.Get("Why tests were skipped: {0}", string.Join(" / ", report.Reasons))), longWork: true);
     }
 
     private void BuildApp_Click(object sender, RoutedEventArgs e)

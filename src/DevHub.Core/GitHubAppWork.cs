@@ -34,7 +34,8 @@ public sealed record AppParts(string? App, IReadOnlyList<string> Tests)
 }
 
 /// <param name="Problems">The first tests that failed, with what they said.</param>
-public sealed record TestReport(int Passed, int Failed, int Skipped, IReadOnlyList<string> Problems);
+/// <param name="Reasons">Why tests were skipped, each reason once.</param>
+public sealed record TestReport(int Passed, int Failed, int Skipped, IReadOnlyList<string> Problems, IReadOnlyList<string> Reasons);
 
 /// <param name="Program">The file to open, inside the project's "build/app" folder.</param>
 /// <param name="Version">The saved change it was built from.</param>
@@ -58,7 +59,7 @@ public sealed class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
         if (parts.Tests.Count == 0) throw new DevHubException("This app has no tests that DevHub can run.", "DevHub can run the tests of .NET apps.");
         progress?.Report("Running the app's own tests");
         var report = await RunTestsAsync(project, Root(project), parts, cancel);
-        memory.AddEvidence(project.Id, "The app's own tests", report.Failed == 0, string.Join('\n', report.Problems));
+        memory.AddEvidence(project.Id, "The app's own tests", report.Failed == 0, string.Join('\n', report.Problems.Concat(report.Reasons)));
         return report;
     }, report => report.Failed == 0 ? null : $"{report.Failed} tests failed.\n{string.Join('\n', report.Problems)}");
 
@@ -205,24 +206,28 @@ public sealed class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
     /// <summary>Counts the results that the tests wrote, instead of trusting the words on the screen.</summary>
     internal static TestReport Read(IEnumerable<string> files)
     {
-        var (passed, failed, skipped, problems) = (0, 0, 0, new List<string>());
+        var (passed, failed, skipped, problems, reasons) = (0, 0, 0, new List<string>(), new List<string>());
         foreach (var file in files.Order(StringComparer.Ordinal))
         {
             foreach (var result in XElement.Load(file).Descendants().Where(e => e.Name.LocalName == "UnitTestResult"))
             {
+                var said = string.Join(' ', (result.Descendants().FirstOrDefault(e => e.Name.LocalName == "Message")
+                    ?? result.Descendants().FirstOrDefault(e => e.Name.LocalName == "StdOut"))?.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? []);
                 switch (result.Attribute("outcome")?.Value)
                 {
                     case "Passed": passed++; break;
-                    case "NotExecuted" or "Inconclusive" or "Pending": skipped++; break;
+                    case "NotExecuted" or "Inconclusive" or "Pending":
+                        skipped++;
+                        if (said.Length > 0 && reasons.Count < 3 && !reasons.Contains(Shorten(said, 160))) reasons.Add(Shorten(said, 160));
+                        break;
                     default:
                         failed++;
-                        var said = result.Descendants().FirstOrDefault(e => e.Name.LocalName == "Message")?.Value ?? "";
-                        if (problems.Count < 5) problems.Add(Shorten($"{result.Attribute("testName")?.Value}: {string.Join(' ', said.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))}", 200));
+                        if (problems.Count < 5) problems.Add(Shorten($"{result.Attribute("testName")?.Value}: {said}", 200));
                         break;
                 }
             }
         }
-        return new TestReport(passed, failed, skipped, problems);
+        return new TestReport(passed, failed, skipped, problems, reasons);
     }
 
     private static string Shorten(string text, int length) => text.Length <= length ? text : text[..(length - 3)] + "...";

@@ -340,7 +340,7 @@ public sealed class MainWindowTests
         Assert.Equal(Visibility.Collapsed, Find<Button>(window, "OpenBuiltButton").Visibility);
         Click(window, "TestAppButton", () => Assert.True(Find<Button>(window, "StopButton").IsVisible));
         NoProblem(window);
-        Assert.Equal("Tests passed: 2. Failed: 0. Skipped: 1.", Find<TextBlock>(window, "GitHubResult").Text);
+        Assert.Equal("Tests passed: 2. Failed: 0. Skipped: 1.\nWhy tests were skipped: Later", Find<TextBlock>(window, "GitHubResult").Text);
         Click(window, "BuildAppButton");
         NoProblem(window);
         Click(window, "OpenBuiltButton");
