@@ -95,6 +95,26 @@ public sealed class MainWindowTests
         again.Show();
         Settle(again);
         Assert.Equal(4, Find<ListBox>(again, "Versions").Items.Count);
+
+        // An archived project leaves the list, can be looked at but not changed, and comes back as it was.
+        Click(again, "ArchiveButton");
+        NoProblem(again);
+        Assert.Empty(Find<ListBox>(again, "Projects").Items);
+        Assert.Contains("Nothing was deleted", Find<TextBlock>(again, "Welcome").Text);
+        Assert.Equal("Archive (1)", Find<Button>(again, "SwitchListButton").Content);
+        Click(again, "SwitchListButton");
+        Find<ListBox>(again, "Projects").SelectedIndex = 0;
+        Settle(again);
+        Assert.StartsWith("In the archive since", Find<TextBlock>(again, "Status").Text);
+        Assert.True(Find<Button>(again, "OpenButton").IsVisible);
+        Assert.False(Find<Button>(again, "ChangeButton").IsVisible);
+        Assert.All(Find<ListBox>(again, "Versions").Items.Cast<VersionRow>(), v => Assert.False(v.CanGoBack));
+        Screenshot(again, "7-archive");
+        Click(again, "ArchiveButton");
+        NoProblem(again);
+        Assert.Equal(project.Name, Find<TextBlock>(again, "Heading").Text);
+        Assert.True(Find<Button>(again, "ChangeButton").IsVisible);
+        Assert.Equal(4, Find<ListBox>(again, "Versions").Items.Count);
         again.Close();
     }
 

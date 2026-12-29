@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using DevHub.Core;
@@ -24,6 +25,7 @@ public partial class MainWindow : Window
     private readonly AppBuilder _builder;
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Stopwatch _elapsed = new();
+    private Project? _project;
     private ProjectHistory? _history;
     private AppPlan? _plan;
     private string _plannedIdea = "";
@@ -31,6 +33,7 @@ public partial class MainWindow : Window
     private string? _link;
     private Process? _trying;
     private bool _refreshing;
+    private bool _showArchive;
     private bool _closeWhenDone;
 
     /// <summary>Asks before work is thrown away. Tests replace it.</summary>
@@ -83,6 +86,37 @@ public partial class MainWindow : Window
         });
     }
 
+    private void SwitchList_Click(object sender, RoutedEventArgs e)
+    {
+        CloseProject();
+        _showArchive = !_showArchive;
+        ShowProjects(null);
+    }
+
+    /// <summary>Archives the open project, or brings it back. Nothing is deleted, so it doesn't ask first.</summary>
+    private void Archive_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project is not { } project || IsWorking) return;
+        CloseTrial();
+        var archive = project.ArchivedAt is null;
+        Run(_ => Task.FromResult(_library.SetArchived(project, archive)), _ =>
+        {
+            CloseProject();
+            _showArchive = false;
+            ShowProjects(archive ? null : project.Id, archive
+                ? $"\"{project.Name}\" is in the archive. Nothing was deleted. Click Archive on the left to look at it or bring it back."
+                : null);
+        });
+    }
+
+    private void CloseProject()
+    {
+        _project = null;
+        _history = null;
+        _plan = null;
+        Details.Visibility = Visibility.Collapsed;
+    }
+
     private void Projects_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_refreshing && Projects.SelectedItem is Project project) OpenProject(project);
@@ -90,11 +124,11 @@ public partial class MainWindow : Window
 
     private void OpenProject(Project project)
     {
-        _history = null;
-        _plan = null;
-        Details.Visibility = Visibility.Collapsed;
+        CloseProject();
+        Welcome.Visibility = Visibility.Collapsed;
         Run(_ => Task.FromResult(_library.Open(project)), history =>
         {
+            _project = project;
             _history = history;
             Heading.Text = project.Name;
             Idea.Clear();
@@ -289,19 +323,31 @@ public partial class MainWindow : Window
 
     private void ShowElapsed() => Elapsed.Text = $"{(int)_elapsed.Elapsed.TotalMinutes} min {_elapsed.Elapsed.Seconds} sec";
 
-    private void ShowProjects(string? select)
+    /// <param name="message">Shown until a project is opened.</param>
+    private void ShowProjects(string? select, string? message = null)
     {
-        var projects = _library.All();
+        var all = _library.All();
+        var projects = all.Where(p => p.ArchivedAt is not null == _showArchive).ToList();
         _refreshing = true;
         Projects.ItemsSource = projects;
         _refreshing = false;
-        Welcome.Visibility = projects.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ListTitle.Text = _showArchive ? "Archive" : "My projects";
+        AutomationProperties.SetName(Projects, ListTitle.Text);
+        SwitchListButton.Content = _showArchive ? "Back to my projects" : $"Archive ({all.Count - projects.Count})";
+        NewProject.Visibility = _showArchive ? Visibility.Collapsed : Visibility.Visible;
+        Welcome.Text = message
+            ?? (projects.Count > 0 ? "Choose a project on the left."
+            : _showArchive ? "The archive is empty. To put a project here, open it and click Archive this project."
+            : "Create a project. Type a name on the left, then click Create project.");
+        Welcome.Visibility = select is null ? Visibility.Visible : Visibility.Collapsed;
         // Opening a project is work of its own, so it waits until the current work has ended.
         if (select is not null) Dispatcher.BeginInvoke(() => Projects.SelectedItem = projects.First(p => p.Id == select));
     }
 
-    private void Show(FrameworkElement panel)
+    /// <summary>Shows one panel, or none.</summary>
+    private void Show(FrameworkElement? panel)
     {
+        ArchiveButton.IsEnabled = panel != WorkPanel;
         foreach (var each in new FrameworkElement[] { IdeaPanel, PlanPanel, WorkPanel, PausedPanel, TryPanel, AppPanel })
             each.Visibility = each == panel ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -310,7 +356,16 @@ public partial class MainWindow : Window
     {
         if (_history is not { } history) return;
         var draft = history.HasDraft;
-        if (draft)
+        var archivedAt = _project?.ArchivedAt;
+        ArchiveButton.Content = archivedAt is null ? "Archive this project" : "Bring it back";
+        ChangePart.Visibility = archivedAt is null ? Visibility.Visible : Visibility.Collapsed;
+        if (archivedAt is { } date)
+        {
+            Status.Text = $"In the archive since {date.LocalDateTime:D}. You can look at it here. To change it, bring it back."
+                + (draft ? " It has an unfinished change, which is kept." : "");
+            Show(AppBuilder.LoadState(history.AppFolder) is null ? null : AppPanel);
+        }
+        else if (draft)
         {
             var state = AppBuilder.LoadState(history.DraftFolder);
             var finished = state?.Stage == BuildStage.Finished;
@@ -338,6 +393,6 @@ public partial class MainWindow : Window
             Show(IdeaPanel);
         }
 
-        Versions.ItemsSource = history.Versions().Select(v => new VersionRow(v, !v.IsCurrent && !draft)).ToList();
+        Versions.ItemsSource = history.Versions().Select(v => new VersionRow(v, !v.IsCurrent && !draft && archivedAt is null)).ToList();
     }
 }

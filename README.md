@@ -10,6 +10,7 @@ DevHub will let someone who has never written code turn an idea, in English or K
 | Part | Status |
 | --- | --- |
 | Projects, saved versions, going back, recovery after a crash | Built |
+| Archive for discontinued projects | Built |
 | Free local AI, plan, locked checks, build and repair | Built. Still to be tried with the real AI |
 | Claude Code as an optional AI | Not started |
 | Beginner questions and Khmer screens | Not started |
@@ -57,6 +58,6 @@ Each project folder looks like this:
 | `trial-data` | A copy of the data, used while trying a change |
 | `data` | What the owner typed into the app. Going back never touches it |
 | `history.git` | Every saved version |
-| `project.json` | The project's name and ID, used to rebuild DevHub's list if it is lost |
+| `project.json` | The project's name, ID and whether it is archived, used to rebuild DevHub's list if it is lost |
 
 `bin`, `obj`, `.vs` and `.git` folders are not saved in versions.

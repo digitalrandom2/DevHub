@@ -3,7 +3,8 @@ using Microsoft.Data.Sqlite;
 
 namespace DevHub.Core;
 
-public sealed record Project(string Id, string Name, string Folder, DateTimeOffset CreatedAt, DateTimeOffset OpenedAt);
+/// <param name="ArchivedAt">When the owner put it in the archive, or null for a project in use.</param>
+public sealed record Project(string Id, string Name, string Folder, DateTimeOffset CreatedAt, DateTimeOffset OpenedAt, DateTimeOffset? ArchivedAt = null);
 
 /// <summary>
 /// The list of projects. The list lives in a small database, and each project folder also carries
@@ -18,7 +19,7 @@ public sealed class ProjectLibrary
     private readonly string _projectsFolder;
     private readonly string _connection;
 
-    private sealed record Details(string Id, string Name, DateTimeOffset CreatedAt);
+    private sealed record Details(string Id, string Name, DateTimeOffset CreatedAt, DateTimeOffset? ArchivedAt = null);
 
     /// <param name="settingsFolder">Holds DevHub's own database.</param>
     /// <param name="projectsFolder">Holds one folder per project.</param>
@@ -45,7 +46,7 @@ public sealed class ProjectLibrary
         AddMissingFromFolders();
     }
 
-    /// <summary>All projects, most recently opened first.</summary>
+    /// <summary>All projects, archived ones included, most recently opened first.</summary>
     public IReadOnlyList<Project> All()
     {
         using var db = Connect();
@@ -58,7 +59,9 @@ public sealed class ProjectLibrary
             projects.Add(new Project(
                 reader.GetString(0), reader.GetString(1), reader.GetString(2),
                 DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(3)),
-                DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(4))));
+                DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(4)),
+                // Kept only in the project folder, so that it survives a lost database.
+                ReadDetails(reader.GetString(2))?.ArchivedAt));
         }
         return projects;
     }
@@ -95,17 +98,45 @@ public sealed class ProjectLibrary
     /// <summary>Opens a project and repairs anything a crash interrupted.</summary>
     public ProjectHistory Open(Project project)
     {
-        if (!Directory.Exists(project.Folder))
-        {
-            throw new DevHubException(
-                $"The folder for \"{project.Name}\" is missing.",
-                $"Put it back at {project.Folder}, then open the project again.",
-                workIsSafe: false);
-        }
-
+        NeedFolder(project);
         var history = ProjectHistory.Open(project.Folder);
         Save(project with { OpenedAt = DateTimeOffset.UtcNow });
         return history;
+    }
+
+    /// <summary>Puts a project in the archive, or brings it back. Its files stay where they are.</summary>
+    public Project SetArchived(Project project, bool archived)
+    {
+        NeedFolder(project);
+        project = project with { ArchivedAt = archived ? DateTimeOffset.UtcNow : null };
+        try
+        {
+            SafeFiles.WriteAllTextAtomic(Path.Combine(project.Folder, DetailsFile),
+                JsonSerializer.Serialize(new Details(project.Id, project.Name, project.CreatedAt, project.ArchivedAt)));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new DevHubException(
+                archived ? "The project couldn't be archived." : "The project couldn't be brought back.",
+                "Check that the disk has free space, then try again.",
+                inner: e);
+        }
+        return project;
+    }
+
+    private static void NeedFolder(Project project)
+    {
+        if (Directory.Exists(project.Folder)) return;
+        throw new DevHubException(
+            $"The folder for \"{project.Name}\" is missing.",
+            $"Put it back at {project.Folder}, then open the project again.",
+            workIsSafe: false);
+    }
+
+    private static Details? ReadDetails(string folder)
+    {
+        try { return JsonSerializer.Deserialize<Details>(File.ReadAllText(Path.Combine(folder, DetailsFile))); }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
 
     private void AddMissingFromFolders()
@@ -113,12 +144,8 @@ public sealed class ProjectLibrary
         var known = All().ToDictionary(p => p.Id);
         foreach (var folder in Directory.EnumerateDirectories(_projectsFolder))
         {
-            var file = Path.Combine(folder, DetailsFile);
-            if (Path.GetFileName(folder).StartsWith(UnfinishedPrefix, StringComparison.Ordinal) || !File.Exists(file)) continue;
-
-            Details? details;
-            try { details = JsonSerializer.Deserialize<Details>(File.ReadAllText(file)); }
-            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { continue; }
+            if (Path.GetFileName(folder).StartsWith(UnfinishedPrefix, StringComparison.Ordinal)) continue;
+            var details = ReadDetails(folder);
             if (details?.Id is null || details.Name is null) continue;
 
             // Also follows a project folder that the owner renamed.

@@ -92,6 +92,36 @@ public sealed class ProjectLibraryTests : IDisposable
         Assert.Throws<DevHubException>(() => _temp.Library().Create(name));
 
     [Fact]
+    public void An_archived_project_keeps_its_files_and_can_come_back()
+    {
+        var library = _temp.Library();
+        var project = library.Create("Old shop");
+        library.SetArchived(project, true);
+
+        // The archive survives a lost database, and looking at a project doesn't take it out.
+        File.Delete(Database);
+        library = _temp.Library();
+        var archived = Assert.Single(library.All());
+        Assert.NotNull(archived.ArchivedAt);
+        Assert.Single(library.Open(archived).Versions());
+        Assert.NotNull(Assert.Single(library.All()).ArchivedAt);
+
+        library.SetArchived(archived, false);
+        var back = Assert.Single(_temp.Library().All());
+        Assert.Null(back.ArchivedAt);
+        Assert.Equal((project.Id, project.Name, project.Folder), (back.Id, back.Name, back.Folder));
+    }
+
+    [Fact]
+    public void A_project_from_before_the_archive_existed_is_not_archived()
+    {
+        var project = _temp.Library().Create("App");
+        File.WriteAllText(Path.Combine(project.Folder, "project.json"),
+            $$"""{"Id":"{{project.Id}}","Name":"App","CreatedAt":"2026-12-01T00:00:00+00:00"}""");
+        Assert.Null(Assert.Single(_temp.Library().All()).ArchivedAt);
+    }
+
+    [Fact]
     public void A_missing_project_folder_is_explained()
     {
         var library = _temp.Library();

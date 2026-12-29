@@ -47,12 +47,13 @@
         </Grid.ColumnDefinitions>
 
         <DockPanel x:Name="Sidebar">
-            <TextBlock DockPanel.Dock="Top" Text="My projects" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" />
-            <StackPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
+            <TextBlock x:Name="ListTitle" DockPanel.Dock="Top" Text="My projects" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" />
+            <StackPanel x:Name="NewProject" DockPanel.Dock="Bottom" Margin="0,16,0,0">
                 <Label Content="_New project name" Target="{Binding ElementName=ProjectName}" Padding="0,0,0,6" />
                 <TextBox x:Name="ProjectName" MaxLength="60" />
                 <Button x:Name="CreateButton" Content="Create project" Margin="0,8,0,0" Click="Create_Click" />
             </StackPanel>
+            <Button x:Name="SwitchListButton" DockPanel.Dock="Bottom" Margin="0,8,0,0" Click="SwitchList_Click" />
             <ListBox x:Name="Projects" AutomationProperties.Name="My projects" SelectionChanged="Projects_SelectionChanged"
                      BorderBrush="#D5DAE2" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
@@ -77,7 +78,10 @@
                        Text="Create your first project. Type a name on the left, then click Create project." />
 
             <DockPanel x:Name="Details" Visibility="Collapsed">
-                <TextBlock x:Name="Heading" DockPanel.Dock="Top" FontSize="26" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <DockPanel DockPanel.Dock="Top">
+                    <Button x:Name="ArchiveButton" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" Click="Archive_Click" />
+                    <TextBlock x:Name="Heading" FontSize="26" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
                 <TextBlock x:Name="Status" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,6,0,16" AutomationProperties.LiveSetting="Polite" />
 
                 <!-- Only one of these panels shows at a time. Each has one main button. -->
@@ -138,11 +142,13 @@
 
                 <StackPanel x:Name="AppPanel" DockPanel.Dock="Top" Margin="0,0,0,20">
                     <Button x:Name="OpenButton" Style="{StaticResource Main}" Content="Open my app" HorizontalAlignment="Left" Click="Open_Click" />
-                    <Label Content="_Change something" Target="{Binding ElementName=ChangeText}" Padding="0,18,0,6" />
-                    <DockPanel>
-                        <Button x:Name="ChangeButton" DockPanel.Dock="Right" Content="Make this change" Margin="10,0,0,0" Click="Change_Click" />
-                        <TextBox x:Name="ChangeText" MaxLength="2000" />
-                    </DockPanel>
+                    <StackPanel x:Name="ChangePart">
+                        <Label Content="_Change something" Target="{Binding ElementName=ChangeText}" Padding="0,18,0,6" />
+                        <DockPanel>
+                            <Button x:Name="ChangeButton" DockPanel.Dock="Right" Content="Make this change" Margin="10,0,0,0" Click="Change_Click" />
+                            <TextBox x:Name="ChangeText" MaxLength="2000" />
+                        </DockPanel>
+                    </StackPanel>
                 </StackPanel>
 
                 <TextBlock DockPanel.Dock="Top" Text="Saved versions" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8" />
