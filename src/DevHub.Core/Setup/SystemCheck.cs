@@ -25,6 +25,8 @@ public sealed class SystemCheck(IAiEngine ai, IReviewEngine codex, AppToolchain 
         facts.Add(await MagnitudeAsync(cancel));
         progress?.Report("Looking for Git");
         facts.Add(await GitAsync(cancel));
+        progress?.Report("Looking for Node.js");
+        facts.Add(await TryAsync("node", "Node.js (only for Electron apps)", FactState.Optional, "Installed", () => ElectronApp.FindAsync(commands, cancel), cancel));
         progress?.Report("Looking for Codex");
         facts.Add(await CodexAsync(cancel));
         return facts;

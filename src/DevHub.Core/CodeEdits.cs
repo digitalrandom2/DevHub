@@ -49,11 +49,15 @@ internal sealed record CodeEdits(IReadOnlyList<(string Path, string Find, string
 
     /// <summary>Changes the files, or none of them. Returns what is wrong, to tell the AI, or null.</summary>
     /// <param name="shown">The files the AI has seen. It can't change others.</param>
-    public string? Apply(string folder, IReadOnlyCollection<string> shown, out IReadOnlyList<string> changed)
+    /// <param name="kept">Files, and folders that end with a slash, that the AI may only read.</param>
+    public string? Apply(string folder, IReadOnlyCollection<string> shown, out IReadOnlyList<string> changed, IReadOnlyList<string>? kept = null)
     {
         changed = [];
         if (Edits.Count + New.Count == 0) return "There was no change in the answer. Use the EDIT and NEW blocks exactly as described.";
         var texts = new Dictionary<string, (string Text, bool Mark, bool Windows)>();
+        foreach (var path in Edits.Select(e => e.Path).Concat(New.Keys))
+            if (kept?.Any(k => k.EndsWith('/') ? path.StartsWith(k, StringComparison.OrdinalIgnoreCase) : path.Equals(k, StringComparison.OrdinalIgnoreCase)) == true)
+                return $"You may not change {path}.";
         foreach (var (path, find, replace) in Edits)
         {
             if (!shown.Contains(path)) return $"You have not seen {path}. Write \"NEED: {path}\" alone to see it, or change only the files you were given.";
@@ -86,16 +90,20 @@ internal static class SourceFiles
 {
     private const long MaxFile = 300_000;
     private static readonly string[] Endings =
-        [".cs", ".xaml", ".csproj", ".props", ".targets", ".sln", ".slnx", ".json", ".xml", ".resx", ".config", ".manifest", ".md", ".txt", ".html", ".css", ".js", ".ts", ".bat", ".ps1", ".iss", ".editorconfig"];
+        [".cs", ".xaml", ".csproj", ".props", ".targets", ".sln", ".slnx", ".json", ".xml", ".resx", ".config", ".manifest", ".md", ".txt", ".html", ".css", ".js", ".mjs", ".cjs", ".ts", ".sql", ".java", ".kt", ".py", ".bat", ".ps1", ".iss", ".editorconfig"];
     // These run outside the app, on this PC or on GitHub, before anybody tries the change.
     private static readonly string[] NotChanged = [".bat", ".ps1", ".iss", ".targets"];
+    // They decide which commands run and what is downloaded.
+    private static readonly string[] NotChangedNames = [ElectronApp.ProjectFile, ElectronApp.LockFile];
 
     public static IReadOnlyList<string> List(string folder) => SafeFiles.ListFiles(folder)
         .Where(p => IsPlain(p) && !SafeFiles.HoldsSecrets(Path.GetFileName(p)) && Endings.Any(e => p.EndsWith(e, StringComparison.OrdinalIgnoreCase)))
+        .Where(p => Path.GetFileName(p) is not (ElectronApp.LockFile or "packages.lock.json"))
         .Where(p => new FileInfo(Path.Combine(folder, p)).Length <= MaxFile).Order(StringComparer.Ordinal).ToList();
 
     public static bool MayChange(string path) => Endings.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase))
-        && !NotChanged.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase)) && !SafeFiles.HoldsSecrets(Path.GetFileName(path));
+        && !NotChanged.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase))
+        && !NotChangedNames.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase) && !SafeFiles.HoldsSecrets(Path.GetFileName(path));
 
     /// <summary>True for a path below the app's folder that is not hidden, such as ".github".</summary>
     public static bool IsPlain(string path) => path.Length is > 0 and < 200 && !path.Any(c => char.IsControl(c) || "<>:\"|?*\\".Contains(c))

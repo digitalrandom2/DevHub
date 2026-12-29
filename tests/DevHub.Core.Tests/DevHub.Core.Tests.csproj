@@ -14,4 +14,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
     <ProjectReference Include="../../src/DevHub.Core/DevHub.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="Electron/real-package-lock.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

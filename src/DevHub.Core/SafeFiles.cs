@@ -114,16 +114,22 @@ internal static class SafeFiles
     {
         var folder = new DirectoryInfo(path);
         if (!folder.Exists) return;
-        ClearReadOnly(folder);
+        Prepare(folder);
         folder.Delete(recursive: true);
     }
 
-    private static void ClearReadOnly(DirectoryInfo folder)
+    /// <summary>Clears what would stop a folder from being deleted: read-only marks and links.</summary>
+    private static void Prepare(DirectoryInfo folder)
     {
-        foreach (var entry in folder.EnumerateFileSystemInfos())
+        foreach (var entry in folder.GetFileSystemInfos())
         {
-            if (entry.LinkTarget is not null) continue;
-            if (entry is DirectoryInfo child) ClearReadOnly(child);
+            if (entry.LinkTarget is not null)
+            {
+                // Windows can't delete npm's folder links together with the folder around them.
+                if (OperatingSystem.IsWindows() && entry is DirectoryInfo) entry.Delete();
+                continue;
+            }
+            if (entry is DirectoryInfo child) Prepare(child);
             else if (entry.Attributes.HasFlag(FileAttributes.ReadOnly)) entry.Attributes &= ~FileAttributes.ReadOnly;
         }
     }

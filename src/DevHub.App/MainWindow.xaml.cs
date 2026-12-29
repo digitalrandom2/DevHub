@@ -698,7 +698,8 @@ public partial class MainWindow : Window
                 + (_built.Version == changes.FirstOrDefault()?.Id ? "" : " " + Texts.Get("The code is newer than this build."));
             GitHubNote.Text = _found is null ? "" : Texts.Get(canTest || canBuild
                 ? "DevHub works on a copy, so your code stays as it is. A change goes to GitHub only when you send it."
-                : "DevHub can't test or build this kind of app yet. It can show it and get its newest code.");
+                : "DevHub can't test or build this kind of app yet. It can show it and get its newest code.")
+                + (canBuild && _parts!.Electron ? " " + Texts.Get("When you open the app from here, it uses practice data of its own. Your real data is not touched.") : "");
             var tested = Services.Memory.Evidence(project.Id, 1).FirstOrDefault();
             if (tested is not null) LastBuild.Text = $"{Texts.Get(tested.Passed ? "Last test: passed, {0}." : "Last test: failed, {0}.", tested.At.LocalDateTime.ToString("g", Texts.Culture))} {LastBuild.Text}".TrimEnd();
             LastBuild.Visibility = If(LastBuild.Text.Length > 0);

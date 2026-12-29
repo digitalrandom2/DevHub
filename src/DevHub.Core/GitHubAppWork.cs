@@ -5,13 +5,15 @@ using System.Xml.Linq;
 
 namespace DevHub.Core;
 
-/// <summary>What DevHub can work with in the code of a GitHub app, found by reading its .NET project files.</summary>
+/// <summary>What DevHub can work with in the code of a GitHub app, found by reading its project files.</summary>
 /// <param name="App">The project that makes the app, or null.</param>
 /// <param name="Tests">The projects that test it.</param>
-public sealed record AppParts(string? App, IReadOnlyList<string> Tests)
+/// <param name="Electron">True for an app made with Electron, false for .NET.</param>
+public sealed record AppParts(string? App, IReadOnlyList<string> Tests, bool Electron = false)
 {
     public static AppParts Of(string folder)
     {
+        if (ElectronApp.Read(folder) is { } electron) return electron;
         var (apps, tests) = (new List<(string Path, bool Window)>(), new List<string>());
         foreach (var path in SafeFiles.ListFiles(folder).Where(p => p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal))
         {
@@ -49,6 +51,7 @@ public sealed class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
 {
     public const string FolderName = "build";
     private const string BuildFile = "build.json";
+    internal const string NeedsApp = "DevHub can build .NET apps for Windows, and Electron apps that have a \"build:win\" script.";
 
     private static string Root(Project project) => Path.Combine(project.Folder, FolderName);
 
@@ -56,7 +59,7 @@ public sealed class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
     public Task<TestReport> TestAsync(Project project, IProgress<string>? progress, CancellationToken cancel) => RecordAsync(project, "Run the app's own tests", Agents.DevHub.Name, async () =>
     {
         var (_, parts) = await PrepareAsync(project, Root(project), progress, cancel);
-        if (parts.Tests.Count == 0) throw new DevHubException("This app has no tests that DevHub can run.", "DevHub can run the tests of .NET apps.");
+        if (parts.Tests.Count == 0) throw new DevHubException("This app has no tests that DevHub can run.", "DevHub can run the tests of .NET apps, and of Electron apps that use Node's own test runner.");
         progress?.Report("Running the app's own tests");
         var report = await RunTestsAsync(project, Root(project), parts, cancel);
         memory.AddEvidence(project.Id, "The app's own tests", report.Failed == 0, string.Join('\n', report.Problems.Concat(report.Reasons)));
@@ -67,7 +70,7 @@ public sealed class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
     public Task<AppBuild> BuildAsync(Project project, IProgress<string>? progress, CancellationToken cancel) => RecordAsync(project, "Build the app", Agents.DevHub.Name, async () =>
     {
         var (_, parts) = await PrepareAsync(project, Root(project), progress, cancel);
-        if (parts.App is null) throw new DevHubException("DevHub didn't find an app to build here.", "DevHub can build .NET apps for Windows.");
+        if (parts.App is null) throw new DevHubException("DevHub didn't find an app to build here.", NeedsApp);
         progress?.Report("Building the app");
         var version = GitHubCode.Changes(GitHubCode.FolderOf(project), 1).Select(v => v.Id).FirstOrDefault() ?? "";
         var build = new AppBuild(await PublishAsync(project, Root(project), parts, "app", cancel), version, DateTimeOffset.UtcNow);
@@ -81,6 +84,7 @@ public sealed class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
     {
         var (code, results) = (Path.Combine(root, "code"), Path.Combine(root, "results"));
         SafeFiles.DeleteFolder(results);
+        if (parts.Electron) return await RunNodeTestsAsync(project, root, code, results, cancel);
         foreach (var test in parts.Tests)
         {
             var before = Results(results).Count();
@@ -88,17 +92,29 @@ public sealed class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
             if (exit != 0 && Results(results).Count() == before) throw Broken("The app's tests couldn't be started.", output, code);
         }
         var report = Read(Results(results));
-        return report.Passed + report.Failed > 0 ? report
-            : throw new DevHubException("No test ran.", "The app's test project has no tests in it, or all of them are skipped.");
+        return report.Passed + report.Failed > 0 ? report : throw NoTests();
     }
+
+    private static DevHubException NoTests() => new("No test ran.", "The app has no tests in it, or all of them are skipped.");
 
     /// <summary>Builds the code in a work folder. The result replaces an earlier one only when it works. Returns the file that opens it.</summary>
     internal async Task<string> PublishAsync(Project project, string root, AppParts parts, string name, CancellationToken cancel)
     {
         var (code, made, app) = (Path.Combine(root, "code"), Path.Combine(root, "new"), Path.Combine(root, name));
         SafeFiles.DeleteFolder(made);
-        var (exit, output) = await RunAsync(project, CommandService.BuildGitHubApp, ["publish", parts.App!, .. CommandService.PublishOptions], code, cancel);
-        if (exit != 0) throw Broken("The app couldn't be built.", output, code);
+        if (parts.Electron)
+        {
+            // Left over from an earlier try of the same change.
+            foreach (var old in new[] { "releases", "dist", "out" }.Where(f => !Directory.Exists(Path.Combine(GitHubCode.FolderOf(project), f)))) SafeFiles.DeleteFolder(Path.Combine(code, old));
+            var (ended, said) = await RunNpmAsync(project, CommandService.BuildElectronApp, ["run", ElectronApp.BuildScript], code, ElectronApp.Settings, cancel);
+            if (ended != 0) throw BrokenNode("The app couldn't be built.", said, code);
+            Directory.Move(ElectronApp.BuiltFolder(code), made);
+        }
+        else
+        {
+            var (exit, output) = await RunAsync(project, CommandService.BuildGitHubApp, ["publish", parts.App!, .. CommandService.PublishOptions], code, cancel);
+            if (exit != 0) throw Broken("The app couldn't be built.", output, code);
+        }
         var program = ProgramIn(made, parts.App!);
         cancel.ThrowIfCancellationRequested();
         SafeFiles.DeleteFolder(app);
@@ -124,8 +140,11 @@ public sealed class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
     internal void Start(Project project, string folder, string name)
     {
         var program = Path.Combine(folder, name);
-        tools.Commands.Approve(new(CommandService.OpenApp, program, [], folder, folder, project.Id));
-        try { Process.Start(new ProcessStartInfo(program) { UseShellExecute = true, WorkingDirectory = folder })?.Dispose(); }
+        var start = new ProcessStartInfo(program) { UseShellExecute = true, WorkingDirectory = folder };
+        // Practice data next to the build: a new version could change the owner's real data so that their usual app can't open it.
+        if (ElectronApp.IsBuilt(folder)) start.ArgumentList.Add(CommandService.PracticeData + Path.Combine(Path.GetDirectoryName(folder)!, "data"));
+        tools.Commands.Approve(new(CommandService.OpenApp, program, [.. start.ArgumentList], folder, Path.GetDirectoryName(folder)!, project.Id));
+        try { Process.Start(start)?.Dispose(); }
         catch (System.ComponentModel.Win32Exception e)
         {
             throw new DevHubException("Windows didn't open the app.", "If Windows asked for permission, choose Yes next time.", inner: e);
@@ -137,7 +156,9 @@ public sealed class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
     {
         var source = GitHubCode.FolderOf(project);
         if (!Directory.Exists(source)) throw new DevHubException("The code of this app is not on this PC yet.", "Click Get the code first.");
-        await tools.EnsureReadyAsync(cancel);
+        var electron = AppParts.Of(source).Electron;
+        if (electron) await ElectronApp.FindAsync(tools.Commands, cancel);
+        else await tools.EnsureReadyAsync(cancel);
         progress?.Report("Copying the code to a work folder");
         var code = Path.Combine(root, "code");
         SafeFiles.DeleteFolder(code);
@@ -148,7 +169,47 @@ public sealed class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(Path.Combine(source, file), target);
         }
-        return (code, AppParts.Of(code));
+        var parts = AppParts.Of(code);
+        if (electron && (parts.App is not null || parts.Tests.Count > 0))
+        {
+            progress?.Report("Getting the packages this app needs");
+            var (exit, output) = await RunNpmAsync(project, CommandService.GetPackages, CommandService.PackageOptions, code, ElectronApp.Settings, cancel);
+            if (exit != 0) throw new DevHubException($"The packages of this app couldn't be installed.\n{Shorten(ElectronApp.Errors(output, code), 600)}", "Check your internet connection, then try again. Your code was not changed.");
+        }
+        return (code, parts);
+    }
+
+    private async Task<TestReport> RunNodeTestsAsync(Project project, string root, string code, string results, CancellationToken cancel)
+    {
+        var home = Path.Combine(root, "home");
+        SafeFiles.DeleteFolder(home);
+        Directory.CreateDirectory(home);
+        Directory.CreateDirectory(results);
+        var (exit, output) = await RunNpmAsync(project, CommandService.TestElectronApp, ["test"], code, node => ElectronApp.TestSettings(node, home), cancel);
+        var file = Path.Combine(results, "node.xml");
+        TestReport? report = null;
+        try { if (File.Exists(file)) report = ReadNode(file); }
+        catch (XmlException) { } // It stopped before the file was finished.
+        if (report is null || (exit != 0 && report.Failed == 0)) throw BrokenNode("The app's tests couldn't be started or stopped early.", output, code);
+        return report.Passed + report.Failed > 0 ? report : throw NoTests();
+    }
+
+    /// <summary>Finds mistakes that would stop these files from being read at all. Returns what is wrong, or null.</summary>
+    internal async Task<string?> CheckScriptsAsync(Project project, string code, IEnumerable<string> files, CancellationToken cancel)
+    {
+        var (node, _) = await ElectronApp.FindAsync(tools.Commands, cancel);
+        foreach (var file in files.Where(ElectronApp.IsScript))
+        {
+            var (exit, output) = await tools.Commands.RunAsync(new(CommandService.CheckScript, node, ["--check", file], code, project.Folder, project.Id, ElectronApp.Settings(node)), cancel);
+            if (exit != 0) return ElectronApp.Errors(output, code);
+        }
+        return null;
+    }
+
+    private async Task<(int Exit, string Output)> RunNpmAsync(Project project, AllowedCommand command, string[] arguments, string code, Func<string, Dictionary<string, string?>> settings, CancellationToken cancel)
+    {
+        var (node, npm) = await ElectronApp.FindAsync(tools.Commands, cancel);
+        return await tools.Commands.RunAsync(new(command, node, [npm, .. arguments], code, project.Folder, project.Id, settings(node)), cancel);
     }
 
     private Task<(int Exit, string Output)> RunAsync(Project project, AllowedCommand command, IReadOnlyList<string> arguments, string code, CancellationToken cancel) =>
@@ -191,6 +252,12 @@ public sealed class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
         new($"{message}\n{string.Join('\n', AppToolchain.Errors(output, code).Split('\n').Take(4).Select(l => Shorten(l, 200)))}",
             "Your code was not changed. Activity shows the details.", inner: new BuildFailedException(AppToolchain.Errors(output, code)));
 
+    private static DevHubException BrokenNode(string message, string output, string code)
+    {
+        var errors = ElectronApp.Errors(output, code);
+        return new($"{message}\n{Shorten(errors, 600)}", "Your code was not changed. Activity shows the details.", inner: new BuildFailedException(errors));
+    }
+
     private static string ProgramIn(string folder, string project)
     {
         var expected = Path.GetFileNameWithoutExtension(project) + ".exe";
@@ -226,6 +293,30 @@ public sealed class GitHubAppWork(AppToolchain tools, ProjectMemory memory)
                         break;
                 }
             }
+        }
+        return new TestReport(passed, failed, skipped, problems, reasons);
+    }
+
+    /// <summary>Counts the results that Node's own test runner wrote.</summary>
+    internal static TestReport ReadNode(string file)
+    {
+        var (passed, failed, skipped, problems, reasons) = (0, 0, 0, new List<string>(), new List<string>());
+        // Node writes a skipped group of tests as a single test, and a group that ran as a list of its tests.
+        foreach (var test in XElement.Load(file).Descendants("testcase"))
+        {
+            var name = test.Attribute("name")?.Value;
+            if (test.Element("skipped") is { } skip)
+            {
+                skipped++;
+                if (skip.Attribute("message")?.Value is { Length: > 0 } why && why != "true" && reasons.Count < 3 && !reasons.Contains(Shorten(why, 160))) reasons.Add(Shorten(why, 160));
+            }
+            else if (test.Element("failure") is { } failure)
+            {
+                failed++;
+                var said = string.Join(' ', (failure.Attribute("message")?.Value ?? failure.Value).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+                if (problems.Count < 5) problems.Add(Shorten($"{name}: {said}", 200));
+            }
+            else passed++;
         }
         return new TestReport(passed, failed, skipped, problems, reasons);
     }
