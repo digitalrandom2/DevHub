@@ -8,6 +8,8 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
+    <!-- The analyzer adds a package whose version follows the SDK, which would break the lock file at each SDK update. -->
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <Product>Digital Random | DevHub</Product>
