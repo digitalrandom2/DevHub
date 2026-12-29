@@ -39,9 +39,27 @@ public sealed class MainWindowTests
             StockApp.EmptyLogic + StockApp.Checks, StockApp.Logic(), StockApp.Window(),
             StockApp.Logic(), StockApp.Window(title: "New title"));
 
-        var window = new MainWindow(Library(), ai, new AppToolchain()) { Confirm = _ => true };
+        var codex = new ScriptedAi(
+            """{"faults": ["The title is unclear"]}""", StockApp.Window(title: "Clear title"),
+            """{"faults": []}""");
+        var settings = new Settings(Path.Combine(temp, "settings.json"));
+
+        var window = new MainWindow(Library(), ai, new AppToolchain(), codex, settings) { Confirm = _ => true };
         window.Show();
         Settle(window);
+
+        // Codex stays off when it can't be used, and turns on when it can.
+        var choice = Find<CheckBox>(window, "CodexChoice");
+        void Choose() { choice.IsChecked = choice.IsChecked != true; choice.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Settle(window); }
+        codex.NotReady = new DevHubException("Codex isn't signed in.", "Sign in.");
+        Choose();
+        Assert.False(choice.IsChecked);
+        Assert.Contains("isn't signed in", Find<TextBlock>(window, "NoticeText").Text);
+        codex.NotReady = null;
+        Choose();
+        NoProblem(window);
+        Assert.True(choice.IsChecked);
+        Assert.True(settings.UseCodex);
         Screenshot(window, "1-welcome");
 
         // An empty name is explained instead of crashing.
@@ -62,6 +80,7 @@ public sealed class MainWindowTests
         Click(window, "BuildButton", () => Screenshot(window, "4-building"));
         NoProblem(window);
         Assert.Contains("All 3 checks passed", Find<TextBlock>(window, "Proof").Text);
+        Assert.Contains("fixed:\n- The title is unclear", Find<TextBlock>(window, "Proof").Text);
         Screenshot(window, "5-ready");
 
         // Trying opens the real app. Keeping closes it first.
@@ -70,7 +89,7 @@ public sealed class MainWindowTests
         Click(window, "KeepButton");
         NoProblem(window);
         var layout = Path.Combine(project.Folder, "app", "App", "MainWindow.xaml");
-        Assert.DoesNotContain("New title", File.ReadAllText(layout));
+        Assert.Contains("Clear title", File.ReadAllText(layout));
         Assert.False(Directory.Exists(Path.Combine(project.Folder, "draft")));
 
         Find<TextBox>(window, "ChangeText").Text = "Change the title";
@@ -91,7 +110,7 @@ public sealed class MainWindowTests
         window.Close();
 
         // A new window shows the same project and versions.
-        var again = new MainWindow(Library(), ai, new AppToolchain());
+        var again = new MainWindow(Library(), ai, new AppToolchain(), codex, settings);
         again.Show();
         Settle(again);
         Assert.Equal(4, Find<ListBox>(again, "Versions").Items.Count);

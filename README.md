@@ -12,7 +12,8 @@ DevHub will let someone who has never written code turn an idea, in English or K
 | Projects, saved versions, going back, recovery after a crash | Built |
 | Archive for discontinued projects | Built |
 | Free local AI, plan, locked checks, build and repair | Built. The real AI made three of three small apps. A bigger one failed at the window |
-| Claude Code as an optional AI | Not started |
+| Codex as an optional reviewer, using your ChatGPT plan | Built |
+| Claude Code as a backup reviewer | Not started |
 | Beginner questions and Khmer screens | Not started |
 | Setup, sharing and installer | Not started |
 

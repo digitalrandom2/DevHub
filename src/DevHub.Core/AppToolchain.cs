@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace DevHub.Core;
@@ -23,7 +22,7 @@ public partial class AppToolchain
     public async Task EnsureReadyAsync(CancellationToken cancel)
     {
         var (exit, output) = (-1, "");
-        try { (exit, output) = await RunAsync(DotNet, ["--list-sdks"], Path.GetTempPath(), RunLimit, null, cancel); }
+        try { (exit, output) = await Programs.RunAsync(DotNet, ["--list-sdks"], Path.GetTempPath(), RunLimit, DotNetSettings, cancel); }
         catch (System.ComponentModel.Win32Exception) { }
         if (exit != 0 || !output.Split('\n').Any(line => line.StartsWith("10.", StringComparison.Ordinal)))
         {
@@ -43,7 +42,7 @@ public partial class AppToolchain
         var program = Path.Combine(folder, "Checks", "bin", "Debug", "net10.0", "Checks.dll");
         try
         {
-            var (_, output) = await RunAsync(DotNet, [program], folder, RunLimit, null, cancel);
+            var (_, output) = await Programs.RunAsync(DotNet, [program], folder, RunLimit, DotNetSettings, cancel);
             var results = new List<CheckResult>();
             foreach (var line in output.Split('\n'))
             {
@@ -67,8 +66,8 @@ public partial class AppToolchain
         var data = Directory.CreateTempSubdirectory("devhub-open-").FullName;
         try
         {
-            var (exit, output) = await RunAsync(ProgramIn(folder), [], folder, RunLimit,
-                new() { ["DEVHUB_OPEN_ONCE"] = "1", ["DEVHUB_DATA"] = data }, cancel);
+            var (exit, output) = await Programs.RunAsync(ProgramIn(folder), [], folder, RunLimit,
+                new Dictionary<string, string?> { ["DEVHUB_OPEN_ONCE"] = "1", ["DEVHUB_DATA"] = data }, cancel);
             return new StepResult(exit == 0, exit == 0 ? "" : "The window did not open:\n" + Shorten(output));
         }
         catch (TimeoutException)
@@ -93,6 +92,13 @@ public partial class AppToolchain
 
     private static string ProgramIn(string folder) => Path.Combine(folder, "App", "bin", "Debug", "net10.0-windows", "MyApp.exe");
 
+    private static readonly Dictionary<string, string?> DotNetSettings = new()
+    {
+        ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
+        ["DOTNET_CLI_UI_LANGUAGE"] = "en",
+        ["DOTNET_NOLOGO"] = "1",
+    };
+
     private static string DotNet
     {
         get
@@ -107,9 +113,9 @@ public partial class AppToolchain
         try
         {
             // No background build processes: they would keep files in use after the build.
-            var (exit, output) = await RunAsync(DotNet,
+            var (exit, output) = await Programs.RunAsync(DotNet,
                 ["build", project, "-nologo", "-v:q", "-nodeReuse:false", "-p:UseSharedCompilation=false", "-clp:NoSummary"],
-                folder, BuildLimit, null, cancel);
+                folder, BuildLimit, DotNetSettings, cancel);
             return new StepResult(exit == 0, exit == 0 ? "" : Errors(output, folder));
         }
         catch (TimeoutException)
@@ -133,44 +139,4 @@ public partial class AppToolchain
     private static partial Regex ProjectSuffix();
 
     private static string Shorten(string text) => text.Length <= 2000 ? text.Trim() : text[..2000].Trim();
-
-    /// <summary>Runs a program and stops it, and everything it started, on a time limit or when the owner presses Stop.</summary>
-    private static async Task<(int Exit, string Output)> RunAsync(
-        string program, IEnumerable<string> arguments, string folder, TimeSpan limit, Dictionary<string, string>? environment, CancellationToken cancel)
-    {
-        var start = new ProcessStartInfo(program)
-        {
-            WorkingDirectory = folder,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
-        start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
-        start.Environment["DOTNET_NOLOGO"] = "1";
-        foreach (var (key, value) in environment ?? []) start.Environment[key] = value;
-
-        using var process = Process.Start(start)!;
-        using var group = new ProcessGroup(process);
-        using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        timer.CancelAfter(limit);
-        try
-        {
-            var output = process.StandardOutput.ReadToEndAsync(timer.Token);
-            var errors = process.StandardError.ReadToEndAsync(timer.Token);
-            await process.WaitForExitAsync(timer.Token);
-            return (process.ExitCode, await output + await errors);
-        }
-        catch (OperationCanceledException)
-        {
-            group.End();
-            process.WaitForExit(2000);
-            cancel.ThrowIfCancellationRequested();
-            throw new TimeoutException();
-        }
-    }
 }
