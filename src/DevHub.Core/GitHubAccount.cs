@@ -184,7 +184,7 @@ public sealed class GitHubAccount : IBackupAccount
         }
     }
 
-    private static string Git
+    internal static string Git
     {
         get
         {

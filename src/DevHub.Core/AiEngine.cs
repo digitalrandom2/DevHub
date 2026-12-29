@@ -51,9 +51,10 @@ public sealed class LocalAiEngine : IAiEngine, IDisposable
     public void Dispose() => _http.Dispose();
 
     /// <summary>The model that will be used. Also proves that the engine is running.</summary>
-    public async Task<string> FindModelAsync(CancellationToken cancel)
+    /// <param name="again">Asks even when the answer is known, to find out whether the AI still runs.</param>
+    public async Task<string> FindModelAsync(CancellationToken cancel, bool again = false)
     {
-        if (_model is not null) return _model;
+        if (_model is not null && !again) return _model;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         limit.CancelAfter(TimeSpan.FromSeconds(15));
         try

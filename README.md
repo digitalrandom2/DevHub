@@ -9,19 +9,23 @@ DevHub will let someone who has never written code turn an idea, in English or K
 
 | Part | Status |
 | --- | --- |
-| Projects, saved versions, going back, recovery after a crash | Built |
-| Archive for discontinued projects | Built |
-| Free local AI, plan, locked checks, build and repair | Built. The real AI made three of three small apps. A bigger one failed at the window |
+| Projects, saved versions, archive, recovery after a crash | Built |
+| First start, PC check, English and Khmer screens, light and dark | Built |
+| Features, timeline, activity and search | Built |
+| Import a folder or ZIP, save a project as one ZIP | Built |
+| Free local AI, plan, locked checks, build and repair | Built |
 | Codex as an optional reviewer, using your ChatGPT plan | Built |
-| Claude Code as a backup reviewer | Not started |
-| Beginner questions and Khmer screens | Not started |
 | Private backup to GitHub, and bringing everything back on a new PC | Built. Still to be tried with a real account |
-| Managing existing GitHub projects | Not started |
-| Setup, sharing and installer | Not started |
+| Managing existing GitHub projects | Next |
+| Claude Code as a second reviewer, automatic backup, installer | Not started |
+
+More detail: [feature registry](docs/FEATURE_REGISTRY.md), [changelog](CHANGELOG.md), [test report](docs/TEST_REPORT.md).
 
 You describe an app, DevHub shows a plan, and after you agree the AI on your own PC writes the app. DevHub builds it, checks it and keeps every version.
 
-You need two free programs:
+To see how it works without any AI, click **Add the sample project** on the Home page.
+
+To build your own apps you need two free programs:
 
 - [Magnitude](https://magnitude.dev) with a model installed, open while DevHub works.
 - Microsoft's [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). DevHub tells you if it is missing.
@@ -34,14 +38,24 @@ You need two free programs:
 
 Your projects are saved in the `DevHub Projects` folder in your user folder. **Back up or move to a new PC** copies them to a private repository named `DevHub-Backup` in your GitHub account. It needs [Git for Windows](https://git-scm.com/download/win) for the sign-in.
 
+Or build it yourself: install the .NET 10 SDK, download this repository and double-click `Setup_And_Run_DevHub.bat`. After that, `Run_DevHub.bat` opens it.
+
+## Limits
+
+- DevHub needs 64-bit Windows 10 or 11.
+- It can only build and change apps that it made. Imported projects of other kinds are kept, versioned and backed up.
+- Finished apps are not in a sandbox. They run with your normal Windows permissions.
+- There is no installer, and Windows may warn you because the app is not signed.
+- Error messages and activity records are in English.
+
 ## For developers
 
-You need the .NET 10 SDK.
+Read [DEVELOPMENT_HANDOFF.md](DEVELOPMENT_HANDOFF.md) first. You need the .NET 10 SDK.
 
 ```
 dotnet test DevHub.slnx                        # on Windows: everything
 dotnet test tests/DevHub.Core.Tests            # on any system: projects, storage and versions
-powershell -ExecutionPolicy Bypass -File scripts/build.ps1   # makes artifacts\app\DevHub.exe
+compile.bat                                    # makes artifacts\app\DevHub.exe
 ```
 
 - `src/DevHub.Core` holds projects and versions. It has no screens.
@@ -50,7 +64,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1   # makes artifacts\a
 - `tools/DevHub.Trial` asks the real AI on your PC to build three small apps and one normal one, and reports the result:
   `dotnet run --project tools/DevHub.Trial -- C:\some\new-folder`
 
-The AI only returns file contents. DevHub decides which files it may write, runs the build, and never gives it a command line. Finished apps are not in a sandbox: they run with your normal Windows permissions.
+The AI only returns file contents. DevHub decides which files it may write, runs the build, and never gives it a command line.
 
 Each project folder looks like this:
 
@@ -61,6 +75,7 @@ Each project folder looks like this:
 | `trial-data` | A copy of the data, used while trying a change |
 | `data` | What the owner typed into the app. Going back never touches it |
 | `history.git` | Every saved version |
-| `project.json` | The project's name, ID and whether it is archived, used to rebuild DevHub's list if it is lost |
+| `memory.json` | What DevHub remembers about the project, written when it is kept, backed up or exported |
+| `project.json` | The project's name, ID, whether it is archived and whether it is real, used to rebuild DevHub's list if it is lost |
 
-`bin`, `obj`, `.vs` and `.git` folders are not saved in versions.
+`bin`, `obj`, `.vs`, `.git` and `node_modules` folders are not saved in versions.

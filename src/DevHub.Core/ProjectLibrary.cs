@@ -1,96 +1,115 @@
 using System.Text.Json;
-using Microsoft.Data.Sqlite;
 
 namespace DevHub.Core;
 
 /// <param name="ArchivedAt">When the owner put it in the archive, or null for a project in use.</param>
-public sealed record Project(string Id, string Name, string Folder, DateTimeOffset CreatedAt, DateTimeOffset OpenedAt, DateTimeOffset? ArchivedAt = null);
+/// <param name="Imported">True when its files came from outside this DevHub, so its code may not be trusted.</param>
+/// <param name="Real">True for an app the owner depends on. DevHub asks before each step that changes it. Others are for testing.</param>
+public sealed record Project(string Id, string Name, string Folder, DateTimeOffset CreatedAt, DateTimeOffset OpenedAt, DateTimeOffset? ArchivedAt = null, bool Imported = false, bool Real = false);
 
 /// <summary>
 /// The list of projects. The list lives in a small database, and each project folder also carries
 /// its own details, so a lost or damaged database is rebuilt from the folders.
 /// </summary>
-public sealed class ProjectLibrary
+public sealed partial class ProjectLibrary
 {
-    private const int SchemaVersion = 1;
     private const string DetailsFile = "project.json";
     private const string UnfinishedPrefix = ".creating-";
 
-    private readonly string _projectsFolder;
-    private readonly string _connection;
+    private string _projectsFolder;
+    private readonly Database _database;
 
-    private sealed record Details(string Id, string Name, DateTimeOffset CreatedAt, DateTimeOffset? ArchivedAt = null);
+    private sealed record Details(string Id, string Name, DateTimeOffset CreatedAt, DateTimeOffset? ArchivedAt = null, bool Imported = false, bool Real = false);
+
+    /// <summary>What DevHub remembers about each project.</summary>
+    public ProjectMemory Memory { get; }
+
+    public string ProjectsFolder => _projectsFolder;
 
     /// <param name="settingsFolder">Holds DevHub's own database.</param>
     /// <param name="projectsFolder">Holds one folder per project.</param>
     public ProjectLibrary(string settingsFolder, string projectsFolder)
     {
         _projectsFolder = Path.GetFullPath(projectsFolder);
-        Directory.CreateDirectory(settingsFolder);
         Directory.CreateDirectory(_projectsFolder);
-        var database = Path.Combine(settingsFolder, "devhub.db");
-        _connection = new SqliteConnectionStringBuilder { DataSource = database, Pooling = false }.ToString();
-
-        try
-        {
-            Prepare();
-        }
-        catch (SqliteException e) when (e.SqliteErrorCode is 11 or 26) // damaged, or not a database
-        {
-            // Keep the damaged file for diagnosis and start a new list.
-            File.Move(database, $"{database}.damaged-{DateTime.UtcNow:yyyyMMddHHmmssfff}");
-            File.Delete(database + "-journal");
-            Prepare();
-        }
-
+        _database = new Database(settingsFolder);
+        Memory = new ProjectMemory(_database);
+        if (_database.WasRebuilt) Memory.Log(EventLevel.Warning, "DevHub", "The database was damaged. It was set aside, and the project list was rebuilt from your project folders.");
         AddMissingFromFolders();
     }
 
     /// <summary>All projects, archived ones included, most recently opened first.</summary>
-    public IReadOnlyList<Project> All()
-    {
-        using var db = Connect();
-        using var command = db.CreateCommand();
-        command.CommandText = "SELECT id, name, folder, created_at, opened_at FROM projects ORDER BY opened_at DESC, name";
-        using var reader = command.ExecuteReader();
-        var projects = new List<Project>();
-        while (reader.Read())
+    public IReadOnlyList<Project> All() => _database.Read(
+        "SELECT id, name, folder, created_at, opened_at FROM projects ORDER BY opened_at DESC, name",
+        r =>
         {
-            projects.Add(new Project(
-                reader.GetString(0), reader.GetString(1), reader.GetString(2),
-                DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(3)),
-                DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(4)),
-                // Kept only in the project folder, so that it survives a lost database.
-                ReadDetails(reader.GetString(2))?.ArchivedAt));
+            // Some details are kept only in the project folder, so that they survive a lost database.
+            var details = ReadDetails(r.GetString(2));
+            return new Project(
+                r.GetString(0), r.GetString(1), r.GetString(2),
+                DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(3)),
+                DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(4)),
+                details?.ArchivedAt, details?.Imported ?? false, details?.Real ?? false);
+        });
+
+    /// <summary>Uses another folder for new projects. Projects that already exist stay where they are.</summary>
+    public void UseFolder(string folder)
+    {
+        folder = Path.GetFullPath(folder);
+        string[] system = [Environment.GetFolderPath(Environment.SpecialFolder.Windows), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)];
+        if (system.Any(s => s.Length > 0 && SafeFiles.IsInside(folder, s)) || Path.GetPathRoot(folder) == folder)
+            throw new DevHubException("Projects can't be kept in this folder.", "Choose a folder of your own, such as one inside your user folder.");
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var probe = Path.Combine(folder, $".devhub-{Guid.NewGuid():N}");
+            File.WriteAllText(probe, "");
+            File.Delete(probe);
         }
-        return projects;
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new DevHubException("DevHub can't save files in this folder.", "Choose another folder.", inner: e);
+        }
+        _projectsFolder = folder;
+        AddMissingFromFolders();
     }
 
     /// <summary>Creates a project. The folder appears complete or not at all.</summary>
     public Project Create(string name)
     {
-        name = CleanName(name);
-        var now = DateTimeOffset.UtcNow;
-        var details = new Details(Guid.NewGuid().ToString("N"), name, now);
+        var project = AddFolder(new Details(ProjectMemory.NewId(), CleanName(name), DateTimeOffset.UtcNow), ProjectHistory.Initialise);
+        Memory.Log(EventLevel.Info, "Project", $"Created {project.Name}", project.Id);
+        return project;
+    }
+
+    /// <summary>Fills a new project folder and adds it to the list. The folder appears complete or not at all.</summary>
+    private Project AddFolder(Details details, Action<string> fill)
+    {
         var unfinished = Path.Combine(_projectsFolder, UnfinishedPrefix + details.Id);
         string folder;
         try
         {
             Directory.CreateDirectory(unfinished);
-            ProjectHistory.Initialise(unfinished);
+            fill(unfinished);
             SafeFiles.WriteAllTextAtomic(Path.Combine(unfinished, DetailsFile), JsonSerializer.Serialize(details));
-            folder = FreeFolder(name);
+            folder = FreeFolder(details.Name);
             Directory.Move(unfinished, folder);
+        }
+        catch (Exception e) when (e is DevHubException or OperationCanceledException)
+        {
+            TryDelete(unfinished);
+            throw;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            TryDelete(unfinished);
             throw new DevHubException(
                 "The project folder couldn't be created.",
                 "Check that the disk has free space and that you can save files in your projects folder.",
                 inner: e);
         }
 
-        var project = new Project(details.Id, name, folder, now, now);
+        var project = new Project(details.Id, details.Name, folder, details.CreatedAt, details.CreatedAt, Imported: details.Imported, Real: details.Real);
         Save(project);
         return project;
     }
@@ -107,25 +126,55 @@ public sealed class ProjectLibrary
     /// <summary>Puts a project in the archive, or brings it back. Its files stay where they are.</summary>
     public Project SetArchived(Project project, bool archived)
     {
+        project = SaveDetails(project with { ArchivedAt = archived ? DateTimeOffset.UtcNow : null });
+        Memory.Log(EventLevel.Info, "Project", archived ? "Moved to the archive" : "Brought back from the archive", project.Id);
+        return project;
+    }
+
+    /// <summary>Marks a project as one the owner depends on, or as a test.</summary>
+    public Project SetReal(Project project, bool real)
+    {
+        project = SaveDetails(project with { Real = real });
+        Memory.Log(EventLevel.Info, "Project", real ? "Marked as a real project" : "Marked as a test project", project.Id);
+        return project;
+    }
+
+    private static Project SaveDetails(Project project)
+    {
         NeedFolder(project);
-        project = project with { ArchivedAt = archived ? DateTimeOffset.UtcNow : null };
         try
         {
             SafeFiles.WriteAllTextAtomic(Path.Combine(project.Folder, DetailsFile),
-                JsonSerializer.Serialize(new Details(project.Id, project.Name, project.CreatedAt, project.ArchivedAt)));
+                JsonSerializer.Serialize(new Details(project.Id, project.Name, project.CreatedAt, project.ArchivedAt, project.Imported, project.Real)));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             throw new DevHubException(
-                archived ? "The project couldn't be archived." : "The project couldn't be brought back.",
+                "The project's details couldn't be saved.",
                 "Check that the disk has free space, then try again.",
                 inner: e);
         }
         return project;
     }
 
+    /// <summary>Writes what DevHub remembers into the project folder too, in case the database is lost.</summary>
+    public void Remember(Project project)
+    {
+        try { Memory.SaveTo(project.Id, project.Folder); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Copies a project, and what DevHub remembers about it, to a backup.</summary>
+    internal void BackUp(Project project, BackupPlace place, CancellationToken cancel)
+    {
+        Memory.SaveTo(project.Id, project.Folder);
+        ProjectHistory.Open(project.Folder).BackUp(project.Id, place, cancel);
+    }
+
     /// <summary>Adds a project from a backup. The folder appears complete or not at all.</summary>
-    internal Project BringBack(string id, BackupPlace place, CancellationToken cancel)
+    /// <param name="imported">True when the backup didn't come from the owner's own account.</param>
+    /// <param name="asCopy">Gives it a new identity, because the project is already on this PC.</param>
+    internal Project BringBack(string id, BackupPlace place, CancellationToken cancel, bool imported = false, bool asCopy = false)
     {
         var unfinished = Path.Combine(_projectsFolder, UnfinishedPrefix + id);
         try
@@ -135,16 +184,19 @@ public sealed class ProjectLibrary
             ProjectHistory.BringBack(unfinished, id, place, cancel);
             if (ReadDetails(unfinished) is not { Name: not null } details || details.Id != id)
                 throw new DevHubException("This project's backup can't be read.", "Back it up again on the PC that has it.");
+            if (asCopy) details = details with { Id = ProjectMemory.NewId(), Name = Shorten(details.Name, 53) + " (copy)", ArchivedAt = null };
+            details = details with { Name = CleanName(details.Name), Imported = details.Imported || imported };
+            SafeFiles.WriteAllTextAtomic(Path.Combine(unfinished, DetailsFile), JsonSerializer.Serialize(details));
             var folder = FreeFolder(details.Name);
             Directory.Move(unfinished, folder);
-            var project = new Project(id, details.Name, folder, details.CreatedAt, details.CreatedAt, details.ArchivedAt);
+            var project = new Project(details.Id, details.Name, folder, details.CreatedAt, details.CreatedAt, details.ArchivedAt, details.Imported, details.Real);
             Save(project);
+            Memory.LoadFrom(project.Id, folder);
             return project;
         }
         catch
         {
-            try { SafeFiles.DeleteFolder(unfinished); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            TryDelete(unfinished);
             throw;
         }
     }
@@ -182,65 +234,21 @@ public sealed class ProjectLibrary
             {
                 var project = new Project(details.Id, details.Name, folder, details.CreatedAt, details.CreatedAt);
                 Save(project);
+                Memory.LoadFrom(project.Id, folder);
                 known.Add(project.Id, project);
             }
         }
     }
 
-    private void Save(Project project)
-    {
-        using var db = Connect();
-        using var command = db.CreateCommand();
-        command.CommandText = """
-            INSERT INTO projects (id, name, folder, created_at, opened_at) VALUES ($id, $name, $folder, $created, $opened)
-            ON CONFLICT (id) DO UPDATE SET name = $name, folder = $folder, opened_at = $opened
-            """;
-        command.Parameters.AddWithValue("$id", project.Id);
-        command.Parameters.AddWithValue("$name", project.Name);
-        command.Parameters.AddWithValue("$folder", project.Folder);
-        command.Parameters.AddWithValue("$created", project.CreatedAt.ToUnixTimeMilliseconds());
-        command.Parameters.AddWithValue("$opened", project.OpenedAt.ToUnixTimeMilliseconds());
-        command.ExecuteNonQuery();
-    }
+    private void Save(Project project) => _database.Execute(
+        """
+        INSERT INTO projects (id, name, folder, created_at, opened_at) VALUES ($id, $name, $folder, $created, $opened)
+        ON CONFLICT (id) DO UPDATE SET name = $name, folder = $folder, opened_at = $opened
+        """,
+        ("$id", project.Id), ("$name", project.Name), ("$folder", project.Folder),
+        ("$created", project.CreatedAt.ToUnixTimeMilliseconds()), ("$opened", project.OpenedAt.ToUnixTimeMilliseconds()));
 
-    private void Prepare()
-    {
-        using var db = Connect();
-        using var command = db.CreateCommand();
-        command.CommandText = "PRAGMA quick_check(1)";
-        if ((string?)command.ExecuteScalar() != "ok") throw new SqliteException("The database is damaged.", 11);
-
-        command.CommandText = "PRAGMA user_version";
-        var version = (long)command.ExecuteScalar()!;
-        if (version > SchemaVersion)
-        {
-            throw new DevHubException(
-                "Your projects were last opened with a newer version of DevHub.",
-                "Install the newest version of DevHub, then open it again.");
-        }
-
-        if (version == SchemaVersion) return;
-        command.CommandText = $"""
-            BEGIN IMMEDIATE;
-            CREATE TABLE IF NOT EXISTS projects (
-                id TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                folder TEXT NOT NULL,
-                created_at INTEGER NOT NULL,
-                opened_at INTEGER NOT NULL
-            );
-            PRAGMA user_version = {SchemaVersion};
-            COMMIT;
-            """;
-        command.ExecuteNonQuery();
-    }
-
-    private SqliteConnection Connect()
-    {
-        var db = new SqliteConnection(_connection);
-        db.Open();
-        return db;
-    }
+    private static string Shorten(string text, int length) => text.Length <= length ? text : text[..length];
 
     private static string CleanName(string name)
     {

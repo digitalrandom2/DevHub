@@ -1,0 +1,54 @@
+# Development handoff
+
+For the next developer or AI. Read this first, then [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## What this is
+
+A Windows app for one owner with no coding experience and a small budget. It turns an idea in English or Khmer into a small tested Windows app. The long-term goal is in the [master prompt](docs/Digital_Random_DevHub_Master_Prompt.md).
+
+## Rules from the owner
+
+- Pull the latest main first. Use one branch for each task, and a pull request. Merge only after the tests pass and the owner agrees.
+- Never force-push, overwrite a release or commit a password or key. This repository is public: keep private app code and security details out of it.
+- Keep all existing features, data and settings.
+- Update the version, [changelog](CHANGELOG.md), [feature registry](docs/FEATURE_REGISTRY.md), [test report](docs/TEST_REPORT.md) and this file.
+- Prefer free tools. Ask before anything that costs money.
+- Write for a beginner: short words, what happened, whether the work is safe, and what to do next.
+- Say honestly what doesn't work yet. No buttons that do nothing.
+
+## Where things stand
+
+Version 0.2.0 completes Prompt 01, Foundation.
+
+Open points:
+
+1. The owner has not yet made a full backup to a real GitHub account, or brought one back on another PC.
+2. Khmer wording was written by an AI and needs a Khmer reader.
+3. Messages from `DevHub.Core` are in English only.
+
+## Next phase
+
+Connect the owner's existing GitHub apps as real projects, one app first:
+
+1. Look only: branches, version and the last test run. The owner chooses the branch, because the newest code may not be on main.
+2. Keep each repository's own Git history and remote. The folder import does not: it leaves `.git` out.
+3. Give each kind of app its own build and test commands in `CommandService`. They don't follow DevHub's `App`, `Logic` and `Checks` template.
+4. Change code only on a separate branch and pull request. Don't let the small local AI change large apps.
+
+After that: Claude Code as a second reviewer, automatic backup, an installer, and a small phone page to send ideas, follow progress, and approve or stop work. All work keeps running on the Windows PC. The owner agreed to this shape: the page is only a front end. The suggested design is that the PC connects outward to a private relay, so nothing on the PC is opened to the internet, and that the phone can only send a fixed set of requests. The build steps and their record already live in `DevHub.Core`. The questions asked before a real project changes are still in `MainWindow` (`MayChange`, `MayRun`), and must move to the core before a phone can answer them.
+
+## Working on it
+
+```
+dotnet restore DevHub.slnx --locked-mode
+dotnet test DevHub.slnx                  # Windows: everything
+dotnet test tests/DevHub.Core.Tests      # any system
+compile.bat                              # Windows: makes artifacts\app\DevHub.exe
+```
+
+- Set `DEVHUB_HOME` to an empty folder to run DevHub away from the owner's settings and projects.
+- WPF compiles on Linux but can't run there. GitHub Actions clicks through the real window and keeps screenshots of every page.
+- Warnings are errors. After changing a package, commit the new `packages.lock.json`.
+- New text on a screen: use `{l:T '...'}` or `Texts.Get`, and add the Khmer in `Texts.Khmer.cs`. A test fails if one is missing on a page it visits.
+- `ThemeMode` in WPF is still marked as a preview (WPF0001), so check the colors after a .NET update.
+- `tools/DevHub.Trial` tries the real AIs on a PC that has them.

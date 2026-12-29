@@ -17,7 +17,8 @@ public enum BuildStage { Planned, ChecksLocked, LogicPasses, Finished, WindowWor
 /// <summary>The build's progress, saved in the draft so that it continues after a restart.</summary>
 /// <param name="Change">The latest change the owner asked for, or nothing for a new app.</param>
 /// <param name="Review">What the reviewer found, in words for the owner, or nothing when there was no review.</param>
-public sealed record BuildState(string Idea, AppPlan Plan, BuildStage Stage, string? Change = null, string? Review = null);
+/// <param name="Sample">True for the sample app, which needs no review until the owner changes it.</param>
+public sealed record BuildState(string Idea, AppPlan Plan, BuildStage Stage, string? Change = null, string? Review = null, bool Sample = false);
 
 /// <summary>How well the AI did one kind of job, so that a job it is weak at can be given to another AI.</summary>
 /// <param name="Problems">What was wrong with each answer that was refused.</param>
@@ -47,6 +48,9 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
 
     /// <summary>Receives the result of each job when it ends, also when it fails.</summary>
     public IProgress<JobResult>? Jobs { get; init; }
+
+    /// <summary>Writes each build into the project's memory, or null to record nothing.</summary>
+    public BuildRecord? Record { get; set; }
 
     private const string StateFile = "devhub.json";
     private const string Logic = "Logic/AppLogic.cs";
@@ -111,6 +115,13 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
         SaveState(draft, new BuildState(idea, plan, BuildStage.Planned));
     }
 
+    /// <summary>Puts the finished sample app into an empty draft. Building it only runs the checks, so it needs no AI.</summary>
+    public static void PrepareSample(string draft)
+    {
+        RestoreTemplate(draft);
+        WriteEmbedded("Sample/", draft);
+    }
+
     /// <summary>Asks for a change to a finished app. The existing checks stay locked.</summary>
     public static void PrepareChange(string draft, string change)
     {
@@ -136,13 +147,23 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
         var state = LoadState(draft) ?? throw new DevHubException("There is no plan to build.", "Describe your app first.");
         await tools.EnsureReadyAsync(cancel);
         RestoreTemplate(draft);
+        string[] finished = state.Stage switch
+        {
+            BuildStage.ChecksLocked => [BuildRecord.Checks],
+            BuildStage.LogicPasses => [BuildRecord.Checks, BuildRecord.Logic],
+            BuildStage.WindowWorks => [BuildRecord.Checks, BuildRecord.Logic, BuildRecord.Window],
+            _ => [],
+        };
+        var reviewer = state is { Sample: true, Change: null } ? null : Reviewer;
+        Record?.Begin(state, reviewer is not null, finished);
+        Task<T> Step<T>(string key, Func<Task<T>> work) => Record is null ? work() : Record.StepAsync(key, work);
         var repairs = 0;
         IReadOnlyList<CheckResult> results = [];
 
         if (state.Stage == BuildStage.Planned)
         {
             progress?.Report("Writing the checks your app must pass");
-            repairs += await WorkAsync(ai, "writing checks", draft, Prompts.Checks, Describe(state), [Logic, Checks], [], async () =>
+            repairs += await Step(BuildRecord.Checks, () => WorkAsync(ai, "writing checks", draft, Prompts.Checks, Describe(state), [Logic, Checks], [], async () =>
             {
                 var (build, checks) = await tools.CheckAsync(draft, cancel);
                 if (!build.Passed) return build.Problems;
@@ -152,7 +173,7 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
                 return hollow.Count > 0
                     ? $"These checks pass although the logic is still empty: {string.Join(", ", hollow)}. Every method in AppLogic must only throw NotImplementedException, and every check must call it."
                     : null;
-            }, progress, cancel);
+            }, progress, cancel));
             SaveState(draft, state = state with { Stage = BuildStage.ChecksLocked });
         }
 
@@ -161,7 +182,7 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
             progress?.Report(state.Change is null ? "Building how your app works" : "Changing how your app works");
             try
             {
-                repairs += await WorkAsync(ai, "writing logic", draft, Prompts.Logic, Describe(state), [Logic], [Checks], async () =>
+                repairs += await Step(BuildRecord.Logic, () => WorkAsync(ai, "writing logic", draft, Prompts.Logic, Describe(state), [Logic], [Checks], async () =>
                 {
                     var (build, checks) = await tools.CheckAsync(draft, cancel);
                     results = checks;
@@ -169,7 +190,7 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
                     var failed = checks.Where(c => !c.Passed).ToList();
                     return failed.Count == 0 ? null : string.Join('\n', failed.Select(c =>
                         $"{c.Name} failed (promise {c.Promise}: {state.Plan.Promises.ElementAtOrDefault(c.Promise - 1)}): {c.Problem}"));
-                }, progress, cancel);
+                }, progress, cancel));
             }
             catch (GaveUpException) when (state.Change is null)
             {
@@ -183,34 +204,40 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
         if (state.Stage == BuildStage.LogicPasses)
         {
             progress?.Report(state.Change is null ? "Building the window" : "Changing the window");
-            repairs += await WorkAsync(ai, "building the window", draft, Prompts.Window, Describe(state), [WindowLayout, WindowCode], [Logic], async () =>
+            repairs += await Step(BuildRecord.Window, () => WorkAsync(ai, "building the window", draft, Prompts.Window, Describe(state), [WindowLayout, WindowCode], [Logic], async () =>
             {
                 var build = await tools.BuildAppAsync(draft, cancel);
                 if (!build.Passed) return build.Problems;
                 progress?.Report("Opening your app to make sure it starts");
                 var open = await tools.OpenOnceAsync(draft, cancel);
                 return open.Passed ? null : open.Problems;
-            }, progress, cancel);
+            }, progress, cancel));
             SaveState(draft, state = state with { Stage = BuildStage.WindowWorks });
         }
 
         if (state.Stage == BuildStage.WindowWorks)
         {
-            if (Reviewer is not null) state = state with { Review = await ReviewAsync(Reviewer, draft, state, progress, cancel) };
+            if (reviewer is not null) state = state with { Review = await Step(BuildRecord.Review, () => ReviewAsync(reviewer, draft, state, progress, cancel)) };
 
             // The final word: the locked checks, on the files exactly as they will be kept.
             RestoreTemplate(draft);
-            (_, results) = await tools.CheckAsync(draft, cancel);
-            if (results.Count == 0 || results.Any(c => !c.Passed) || !(await tools.BuildAppAsync(draft, cancel)).Passed)
-            {
-                SaveState(draft, state with { Stage = BuildStage.ChecksLocked, Review = null });
-                throw new DevHubException("The finished app no longer passes its checks.", "Click Continue building.");
-            }
+            progress?.Report("Running every check one last time");
+            results = await Step(BuildRecord.Proof, () => ProveAsync(draft, state, cancel));
             SaveState(draft, state with { Stage = BuildStage.Finished });
         }
 
         progress?.Report("Your app is ready to try");
         return new BuildReport(repairs, results, state.Review);
+    }
+
+    private async Task<IReadOnlyList<CheckResult>> ProveAsync(string draft, BuildState state, CancellationToken cancel)
+    {
+        var (_, results) = await tools.CheckAsync(draft, cancel);
+        Record?.Prove(results);
+        if (results.Count > 0 && results.All(c => c.Passed) && (await tools.BuildAppAsync(draft, cancel)).Passed
+            && (await tools.OpenOnceAsync(draft, cancel)).Passed) return results;
+        SaveState(draft, state with { Stage = BuildStage.ChecksLocked, Review = null });
+        throw new DevHubException("The finished app didn't pass its last test.", "Click Continue building.");
     }
 
     private sealed record Findings(IReadOnlyList<string>? Faults);
@@ -261,7 +288,7 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
                 return open.Passed ? null : open.Problems;
             }, progress, cancel);
             foreach (var file in files) SafeFiles.WriteAllTextAtomic(Path.Combine(draft, file), File.ReadAllText(Path.Combine(copy, file)));
-            return $"Codex reviewed the app and fixed:{list}";
+            return $"Codex found these problems and has already fixed them:{list}";
         }
         catch (DevHubException e)
         {
@@ -381,12 +408,14 @@ public sealed partial class AppBuilder(IAiEngine ai, AppToolchain tools)
         SafeFiles.WriteAllTextAtomic(Path.Combine(folder, StateFile), JsonSerializer.Serialize(state, Json));
 
     /// <summary>Writes the fixed files again, so nothing that ran in the draft can have changed them.</summary>
-    private static void RestoreTemplate(string draft)
+    private static void RestoreTemplate(string draft) => WriteEmbedded("Template/", draft);
+
+    private static void WriteEmbedded(string prefix, string draft)
     {
         var assembly = Assembly.GetExecutingAssembly();
-        foreach (var name in assembly.GetManifestResourceNames().Where(n => n.StartsWith("Template/", StringComparison.Ordinal)))
+        foreach (var name in assembly.GetManifestResourceNames().Where(n => n.StartsWith(prefix, StringComparison.Ordinal)))
         {
-            var file = Path.Combine(draft, name["Template/".Length..]);
+            var file = Path.Combine(draft, name[prefix.Length..]);
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             using var reader = new StreamReader(assembly.GetManifestResourceStream(name)!);
             SafeFiles.WriteAllTextAtomic(file, reader.ReadToEnd());

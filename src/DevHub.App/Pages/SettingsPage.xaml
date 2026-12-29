@@ -1,0 +1,42 @@
+<UserControl x:Class="DevHub.App.Pages.SettingsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:DevHub.App">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,16,0">
+            <TextBlock x:Name="PageTitle" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock x:Name="Intro" TextWrapping="Wrap" Margin="0,8,0,0" />
+            <ContentControl x:Name="Choices" Focusable="False" Margin="0,18,0,0" />
+
+            <TextBlock Text="{l:T 'What is on this PC'}" FontSize="18" FontWeight="SemiBold" Margin="0,28,0,4" />
+            <ContentControl x:Name="PcCheck" Focusable="False" />
+
+            <StackPanel x:Name="FirstStart" Margin="0,28,0,0">
+                <TextBlock Text="{l:T 'Keeping your work safe'}" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="{l:T 'Every version is saved on this PC. You can also keep a private copy in your GitHub account, or save one project as a ZIP file. Neither is turned on for you: click Back up on the left when you are ready.'}"
+                           TextWrapping="Wrap" Margin="0,6,0,0" />
+                <Button x:Name="StartButton" Style="{DynamicResource AccentButtonStyle}" Content="{l:T 'Start using DevHub'}" Margin="0,18,0,8" Click="Start_Click" />
+            </StackPanel>
+
+            <StackPanel x:Name="Later" Margin="0,28,0,0">
+                <TextBlock Text="{l:T 'What DevHub may run'}" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="{l:T 'DevHub can only run these programs. No AI can run anything. Apps you open have your normal Windows permissions.'}"
+                           TextWrapping="Wrap" Margin="0,6,0,4" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <ItemsControl x:Name="Permissions" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding Allowed, Mode=OneTime}" Content="{Binding Label}" Click="Permission_Click" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="{l:T 'Get help'}" FontSize="18" FontWeight="SemiBold" Margin="0,28,0,0" />
+                <TextBlock Text="{l:T 'This saves a text file about this PC and the latest activity. It leaves out your user folder and anything that looks like a password. Project names are in it, so read it before you send it.'}"
+                           TextWrapping="Wrap" Margin="0,6,0,0" />
+                <Button x:Name="DiagnosticsButton" Content="{l:T 'Save a help file'}" Margin="0,10,0,0" Click="Diagnostics_Click" />
+                <TextBlock x:Name="Saved" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock x:Name="About" Margin="0,24,0,8" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

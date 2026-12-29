@@ -1,0 +1,16 @@
+{
+  "Idea": "Keep a shopping list. I add things to buy, tick what I bought, and see how much is left to buy.",
+  "Plan": {
+    "Name": "Shopping list",
+    "Summary": "A small finished app that comes with DevHub. It shows how DevHub builds and checks an app, and needs no AI.",
+    "Screen": "One window with a box for the item, a box for the price, the list, and the total that is left to buy.",
+    "Promises": [
+      "Adding rice for 2.50 shows it in the list with that price",
+      "The total only counts things that are not bought yet",
+      "An empty name or a price below zero is refused",
+      "The list is still there after a restart"
+    ]
+  },
+  "Stage": 4,
+  "Sample": true
+}

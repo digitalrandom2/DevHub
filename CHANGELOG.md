@@ -1,0 +1,29 @@
+# Changelog
+
+Newest first. The version is set in `Directory.Build.props`.
+
+## 0.2.0 (in review)
+
+Prompt 01: Foundation and runnable desktop application.
+
+- **First start:** choose the language, colors and projects folder, and check what is really on this PC.
+- **Home, Activity, AI helpers and Settings pages.** Each project has tabs for saved versions, features, timeline, and checking and saving.
+- **English and Khmer screens**, light and dark colors. Messages from the core and activity records are still in English.
+- **Lasting memory:** features, build steps, test results, files made and activity are stored in SQLite, with a copy before each upgrade.
+- **Restricted commands:** a fixed list, checked arguments and folders, time limits, permissions, stopping and a log.
+- **Import** a folder or ZIP safely, **export** a project with every version to one ZIP, and **search**.
+- **Test or real label** for each project. DevHub asks before it changes a real one.
+- **Sample project** that builds and is checked without any AI.
+- **Windows Credential Manager** support for future sign-ins. DevHub stores no passwords today.
+- `compile.bat`, `Setup_And_Run_DevHub.bat` and `Run_DevHub.bat`.
+- The list of problems that Codex fixed no longer reads as if they still exist.
+
+Opening this version upgrades DevHub's own database. Version 0.1 can't open it afterwards. A copy of the old one stays next to it as `devhub.db.before-2`.
+
+## 0.1.0
+
+- Projects, saved versions, going back and recovery after a crash.
+- Plan, locked checks, build and repair with a free local AI (Magnitude).
+- Codex as an optional reviewer.
+- Archive.
+- Private GitHub backup, and bringing everything back on a new PC.

@@ -3,6 +3,8 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <!-- Windows' own light and dark styles are still marked as a preview in WPF. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
     <AssemblyName>DevHub</AssemblyName>
     <!-- Set here, not on the command line, so that every restore matches the lock files. -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

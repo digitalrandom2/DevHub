@@ -196,7 +196,7 @@ public sealed class ProjectHistory
         Guard(() =>
         {
             var definition = new TreeDefinition();
-            AddFiles(repo, definition, _root, ["project.json"], "");
+            AddFiles(repo, definition, _root, new[] { "project.json", ProjectMemory.FileName }.Where(f => File.Exists(Path.Combine(_root, f))), "");
             AddFiles(repo, definition, DataFolder, SafeFiles.ListFiles(DataFolder), "data/");
             if (HasDraft) AddFiles(repo, definition, DraftFolder, SafeFiles.ListFiles(DraftFolder), "draft/");
             var tree = repo.ObjectDatabase.CreateTree(definition);
