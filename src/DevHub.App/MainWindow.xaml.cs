@@ -63,8 +63,8 @@ public partial class MainWindow : Window
         _builder = new AppBuilder(services.Ai, services.Tools);
         _backup = new Backup(services.Library, services.Settings, services.Account);
         TabsHost.Content = _tabs = new ProjectTabs(this);
-        // In a small window the panel scrolls, so the tabs below it stay on the screen.
-        Details.SizeChanged += (_, e) => GitHubPanel.MaxHeight = Math.Max(120, e.NewSize.Height * 0.45);
+        // In a small window the panel scrolls, so the tabs below it stay on the screen. In a large one it gets what the tabs don't need.
+        Details.SizeChanged += (_, e) => GitHubPanel.MaxHeight = Math.Max(120, Math.Max(e.NewSize.Height * 0.45, e.NewSize.Height - 320));
         Confirm = question =>
             MessageBox.Show(this, question, "DevHub", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
         PickFolder = () => new OpenFolderDialog() is var dialog && dialog.ShowDialog(this) == true ? dialog.FolderName : null;
@@ -626,7 +626,12 @@ public partial class MainWindow : Window
         var request = AppChangeText.Text;
         GitHubResult.Text = "";
         var progress = Progress();
-        Run(cancel => Services.Changes.MakeAsync(project, request, progress, cancel), _ => AppChangeText.Clear(), longWork: true);
+        Run(cancel => Services.Changes.MakeAsync(project, request, progress, cancel), _ =>
+        {
+            AppChangeText.Clear();
+            // The buttons to try it must not stay hidden below the edge of the panel.
+            Dispatcher.BeginInvoke(ChangeBox.BringIntoView, System.Windows.Threading.DispatcherPriority.Background);
+        }, longWork: true);
     }
 
     private void TryChange_Click(object sender, RoutedEventArgs e)

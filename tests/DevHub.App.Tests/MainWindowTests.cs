@@ -348,11 +348,14 @@ public sealed class MainWindowTests
         Screenshot(window, "19-github-app-built");
         Assert.Contains("Last test: passed", Find<TextBlock>(window, "LastBuild").Text);
 
+        Assert.True(IsInPanel(window, "MakeChangeButton"));
+
         // A change is made on a copy, can be tried, and goes to GitHub on a branch of its own.
         Find<TextBox>(window, "AppChangeText").Text = "Refuse very large numbers";
         Click(window, "MakeChangeButton");
         NoProblem(window);
         Assert.Contains("What changed: Very large numbers are refused.", Find<TextBlock>(window, "ChangeFacts").Text);
+        Assert.True(IsInPanel(window, "TryChangeButton"));
         Screenshot(window, "21-github-change");
         Click(window, "TryChangeButton");
         NoProblem(window);
@@ -565,6 +568,15 @@ public sealed class MainWindowTests
             if (contrast < 4.5) problems.Add($"{shown} is hard to read: contrast {contrast:0.0}");
         }
         Assert.True(problems.Count == 0, $"{name}:\n{string.Join('\n', problems.Distinct())}");
+    }
+
+    /// <summary>True when the owner sees the whole button without scrolling.</summary>
+    private static bool IsInPanel(MainWindow window, string button)
+    {
+        window.UpdateLayout();
+        var (panel, shown) = (Find<ScrollViewer>(window, "GitHubPanel"), Find<Button>(window, button));
+        var box = shown.TransformToAncestor(panel).TransformBounds(new Rect(shown.RenderSize));
+        return box.Top >= -1 && box.Bottom <= panel.ActualHeight + 1;
     }
 
     private static bool IsScrolledAway(FrameworkElement element, FrameworkElement content)

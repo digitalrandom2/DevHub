@@ -18,7 +18,7 @@ A Windows app for one owner with no coding experience and a small budget. It tur
 
 ## Where things stand
 
-Version 0.2.0 completes Prompt 01, Foundation. Version 0.3.0 looks at GitHub apps and brings them in. Version 0.4.0 tests, builds and opens GitHub apps made with .NET. Version 0.5.0 changes such an app with Codex and sends a pull request. All are on main. Version 0.6.0 does the same for Electron apps. It is in review.
+Version 0.2.0 completes Prompt 01, Foundation. Version 0.3.0 looks at GitHub apps and brings them in. Version 0.4.0 tests, builds and opens GitHub apps made with .NET. Version 0.5.0 changes such an app with Codex and sends a pull request. Version 0.6.0 does the same for Electron apps. All are on main. Version 0.6.1 makes the change button easier to find. It is in review.
 
 Open points:
 
@@ -34,7 +34,7 @@ Connect the owner's existing GitHub apps as real projects, one app first:
 2. Done in 0.3.0: bring an app in with its own Git history (`GitHubCode`). Bringing in and updating only fetch.
 3. Done in 0.4.0 for .NET: `GitHubAppWork` tests and publishes a copy in the project's `build` folder. Add commands for other kinds of app to `CommandService`, one kind at a time.
 4. Done in 0.5.0 for .NET: `GitHubAppChange` changes a copy with Codex, and `GitHubCode.Send` is the only code that pushes to these repositories. It only makes new branches named `devhub/...`. Don't let the small local AI change large apps.
-5. In review in 0.6.0 for Electron: see `ElectronApp`. DevHub needs Node.js 22 or newer for these apps.
+5. Done in 0.6.0 for Electron: see `ElectronApp`. DevHub needs Node.js 22 or newer for these apps.
 
 After that: Claude Code as a second reviewer, automatic backup, an installer, and a small phone page to send ideas, follow progress, and approve or stop work. All work keeps running on the Windows PC. The owner agreed to this shape: the page is only a front end. The suggested design is that the PC connects outward to a private relay, so nothing on the PC is opened to the internet, and that the phone can only send a fixed set of requests. The build steps and their record already live in `DevHub.Core`. The questions asked before a real project changes are still in `MainWindow` (`MayChange`, `MayRun`), and must move to the core before a phone can answer them.
 
