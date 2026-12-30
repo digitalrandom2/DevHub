@@ -38,3 +38,13 @@ The status says what was really tested. **Tested** means an automatic test on Wi
 | Codex plans and builds new apps | 0.8 | Tested with prepared answers. **Owner check open** |
 | Installer for DevHub or for finished apps | | Not available. DevHub says so |
 | Automatic backup | | Not available |
+
+## Every Digital Random app
+
+The owner asked on 2026-12-30 that every app made under this project, now and later, has these. They are for the apps, not for DevHub itself.
+
+| Feature | Status |
+| --- | --- |
+| Ad space at the top and bottom | Public in Pulse 1.33, Sweepy 0.9.08 and Media Grabber 1.10.0. Built for Auto VDO 4.4.0 and FB Auto 6.4, not public |
+| Startup screen with an update button | Same versions. **Owner check open**: no public app has updated itself yet |
+| Big square ad on that screen, controlled from AdHub | Same versions. AdHub has the place, but no square picture yet |

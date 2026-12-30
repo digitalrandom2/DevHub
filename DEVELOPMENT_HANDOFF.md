@@ -42,6 +42,23 @@ Connect the owner's existing GitHub apps as real projects, one app first:
 
 After that: automatic backup, an installer, and a small phone page to send ideas, follow progress, and approve or stop work. All work keeps running on the Windows PC. The owner agreed to this shape: the page is only a front end. The suggested design is that the PC connects outward to a private relay, so nothing on the PC is opened to the internet, and that the phone can only send a fixed set of requests. The build steps and their record already live in `DevHub.Core`. The questions asked before a real project changes are still in `MainWindow` (`MayChange`, `MayRun`), and must move to the core before a phone can answer them.
 
+## Rule for every app: ads, startup screen and update button
+
+The owner asked for this on 2026-12-30. Every app created under this project, now and later, must have:
+
+- Ad space at the top and at the bottom.
+- A startup screen when the app opens, with a big square ad that the owner controls from AdHub.
+- An update button on that screen, shown only when a newer version exists.
+
+Where it stands (2026-12-30):
+
+- Public: Pulse 1.33, Sweepy 0.9.08 and Media Grabber 1.10.0. AdHub is 1.9.0 and its service 1.6.0.
+- Built, not public: Auto VDO 4.4.0 (pull request 1 there) and FB Auto 6.4. The owner hides both on the website for now.
+- The square place in AdHub has no picture yet.
+- Not decided: whether DevHub itself and the small apps it builds from an idea get this too.
+
+For a new app: use the AdHub library and turn on its startup option (`docs/SDK.md` in the AdHub repository). The app must open normally when it is offline or AdHub doesn't answer. An update starts only when the user presses the button, and its size and SHA-256 must match the AdHub website entry before it opens. Every new version therefore needs its new entry on the Website page of AdHub, or the button never shows.
+
 ## Working on it
 
 ```
