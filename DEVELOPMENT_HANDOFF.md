@@ -42,23 +42,26 @@ Connect the owner's existing GitHub apps as real projects, one app first:
 
 After that: automatic backup, an installer, and a small phone page to send ideas, follow progress, and approve or stop work. All work keeps running on the Windows PC. The owner agreed to this shape: the page is only a front end. The suggested design is that the PC connects outward to a private relay, so nothing on the PC is opened to the internet, and that the phone can only send a fixed set of requests. The build steps and their record already live in `DevHub.Core`. The questions asked before a real project changes are still in `MainWindow` (`MayChange`, `MayRun`), and must move to the core before a phone can answer them.
 
-## Requested for the next update: startup screen in the apps
+## Requested for the next update: ads, startup screen and update button in every app
 
-The owner asked for this on 2026-12-30 and wants it kept for the next update. **Don't start until the owner says so.** Nothing has been built. It is for the Digital Random apps, not for DevHub.
+The owner asked for this on 2026-12-30, in two messages, and wants it kept for the next update. **Don't start on the existing apps until the owner says so.** Nothing has been built.
 
-What the owner asked for:
+What the owner asked for. All apps created under this project must have:
 
-- Every app available on the website shows a startup (splash) screen when it opens.
-- The screen shows an update button, and the user can update automatically from there.
-- From AdHub, the owner can make the screen show a big square ad at any time.
+- Ad space at the top and at the bottom.
+- A startup (splash) screen when the app opens. From AdHub, the owner can make it show a big square ad at any time.
+- An update button on the startup screen, and the user can update automatically from there.
+
+This is a standing rule for the next update of each app and for each new app.
 
 How it was understood, to confirm with the owner before building:
 
+- It covers all Digital Random apps, also those that are not public on the website. The first message named only the apps on the website, and the second widened it.
 - The update button appears only when a newer version exists.
-- "Available on the website" means the apps that are public there when the work starts. On 2026-12-30 these are Pulse (Android) and Sweepy (Windows).
 - "At any time" means the owner turns the ad on or off in AdHub without a new version of the app. It may also mean showing the ad while the app is already open.
+- Not clear yet: whether it also covers DevHub itself, and the small apps that DevHub builds from an idea.
 
-To settle first: how each app gets and checks an update today, and what AdHub can already send to the apps. Each app must still open normally when it is offline or AdHub doesn't answer. Android asks the user to confirm an update that is installed outside a store, so there "automatically" can't be fully silent.
+To settle first: how each app gets and checks an update today, which apps already have ad space, and what AdHub can already send to the apps. Each app must still open normally when it is offline or AdHub doesn't answer. Android asks the user to confirm an update that is installed outside a store, so there "automatically" can't be fully silent.
 
 ## Working on it
 

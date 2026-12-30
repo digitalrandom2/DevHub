@@ -41,9 +41,10 @@ The status says what was really tested. **Tested** means an automatic test on Wi
 
 ## Requested for the next update
 
-These are for the Digital Random apps, not for DevHub itself. Nothing here has been built.
+These are for every Digital Random app made under this project, now and later. Nothing here has been built.
 
 | Feature | Asked | Status |
 | --- | --- | --- |
-| Startup screen with an update button, in every app offered on the website | 2026-12-30 | Not started. Waiting for the owner to say when |
+| Startup screen with an update button | 2026-12-30 | Not started. Waiting for the owner to say when |
 | Big square ad on that startup screen, turned on and off from AdHub | 2026-12-30 | Not started. Waiting for the owner to say when |
+| Ad space at the top and bottom of the app | 2026-12-30 | Not started. Waiting for the owner to say when |
