@@ -42,26 +42,22 @@ Connect the owner's existing GitHub apps as real projects, one app first:
 
 After that: automatic backup, an installer, and a small phone page to send ideas, follow progress, and approve or stop work. All work keeps running on the Windows PC. The owner agreed to this shape: the page is only a front end. The suggested design is that the PC connects outward to a private relay, so nothing on the PC is opened to the internet, and that the phone can only send a fixed set of requests. The build steps and their record already live in `DevHub.Core`. The questions asked before a real project changes are still in `MainWindow` (`MayChange`, `MayRun`), and must move to the core before a phone can answer them.
 
-## Requested for the next update: ads, startup screen and update button in every app
+## Rule for every app: ads, startup screen and update button
 
-The owner asked for this on 2026-12-30, in two messages, and wants it kept for the next update. **Don't start on the existing apps until the owner says so.** Nothing has been built.
-
-What the owner asked for. All apps created under this project must have:
+The owner asked for this on 2026-12-30. Every app created under this project, now and later, must have:
 
 - Ad space at the top and at the bottom.
-- A startup (splash) screen when the app opens. From AdHub, the owner can make it show a big square ad at any time.
-- An update button on the startup screen, and the user can update automatically from there.
+- A startup screen when the app opens, with a big square ad that the owner controls from AdHub.
+- An update button on that screen, shown only when a newer version exists.
 
-This is a standing rule for the next update of each app and for each new app.
+Where it stands (2026-12-30):
 
-How it was understood, to confirm with the owner before building:
+- Public: Pulse 1.33, Sweepy 0.9.08 and Media Grabber 1.10.0. AdHub is 1.9.0 and its service 1.6.0.
+- Built, not public: Auto VDO 4.4.0 (pull request 1 there) and FB Auto 6.4. The owner hides both on the website for now.
+- The square place in AdHub has no picture yet.
+- Not decided: whether DevHub itself and the small apps it builds from an idea get this too.
 
-- It covers all Digital Random apps, also those that are not public on the website. The first message named only the apps on the website, and the second widened it.
-- The update button appears only when a newer version exists.
-- "At any time" means the owner turns the ad on or off in AdHub without a new version of the app. It may also mean showing the ad while the app is already open.
-- Not clear yet: whether it also covers DevHub itself, and the small apps that DevHub builds from an idea.
-
-To settle first: how each app gets and checks an update today, which apps already have ad space, and what AdHub can already send to the apps. Each app must still open normally when it is offline or AdHub doesn't answer. Android asks the user to confirm an update that is installed outside a store, so there "automatically" can't be fully silent.
+For a new app: use the AdHub library and turn on its startup option (`docs/SDK.md` in the AdHub repository). The app must open normally when it is offline or AdHub doesn't answer. An update starts only when the user presses the button, and its size and SHA-256 must match the AdHub website entry before it opens. Every new version therefore needs its new entry on the Website page of AdHub, or the button never shows.
 
 ## Working on it
 
