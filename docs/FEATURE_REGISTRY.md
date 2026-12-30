@@ -38,3 +38,12 @@ The status says what was really tested. **Tested** means an automatic test on Wi
 | Codex plans and builds new apps | 0.8 | Tested with prepared answers. **Owner check open** |
 | Installer for DevHub or for finished apps | | Not available. DevHub says so |
 | Automatic backup | | Not available |
+
+## Requested for the next update
+
+These are for the Digital Random apps, not for DevHub itself. Nothing here has been built.
+
+| Feature | Asked | Status |
+| --- | --- | --- |
+| Startup screen with an update button, in every app offered on the website | 2026-12-30 | Not started. Waiting for the owner to say when |
+| Big square ad on that startup screen, turned on and off from AdHub | 2026-12-30 | Not started. Waiting for the owner to say when |
